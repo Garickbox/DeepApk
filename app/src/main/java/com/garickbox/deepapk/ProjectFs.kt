@@ -98,7 +98,7 @@ object ProjectFs {
 
     fun termuxAddendum(): String =
         "TERMUX-АВТОЗАПУСК: можно выполнять команды самому без подтверждения (до 2 за ход, до 10 шагов подряд): " +
-        "<termux_run>КОМАНДА</termux_run> или <termux_run cmd=\"КОМАНДА\"/>. Вывод и exit-код вернутся автоматически."
+        "СТРОГО парный <termux_run>КОМАНДА</termux_run> (без cmd-атрибута, без бэктиков; лимит 4000 симв., длинные команды должны печатать прогресс — stallTimeout 120с). Вывод и exit-код вернутся автоматически."
 
     fun systemPromptAddendum(ctx: Context, autoTermux: Boolean = false): String {
         val label = getLabel(ctx).ifBlank { "Проект" }
@@ -635,17 +635,23 @@ fun extractTermuxCmds(raw: String): List<TermuxCmd> {
     val text = normalizeDsml(raw)
     if (!text.contains("<termux_run", ignoreCase = true)) return emptyList()
     val out = mutableListOf<TermuxCmd>()
-    Regex("""<termux_run([^>]*?)(?:/>|>([\s\S]*?)</termux_run>)""", RegexOption.IGNORE_CASE)
+    val cmdLimit = 4000
+    val pairedRanges = mutableListOf<IntRange>()
+    Regex("""<termux_run((?:\s+(?:[^>"'/]|"[^"]*"|'[^']*')*)?)\s*>([\s\S]*?)</termux_run>""", RegexOption.IGNORE_CASE)
         .findAll(text).forEach { m ->
-            val attrs = ProjectFs.parseAttrs(m.groupValues[1])
-            val cmdAttr = attrs["cmd"].orEmpty().trim()
-            val body = m.groupValues[2].trim()
-            val c = cmdAttr.ifBlank { body }.take(1200)
-            if (c.isNotBlank()) out.add(TermuxCmd(c, m.range.first))
+            pairedRanges.add(m.range)
+            val c = m.groupValues[2].trim()
+            if (c.isNotBlank()) out.add(TermuxCmd(if (c.length > cmdLimit) "echo 'TERMUX CMD TOO LONG: ${c.length} chars > $cmdLimit limit'" else c, m.range.first))
         }
-    return out
+    Regex("""<termux_run((?:\s+(?:[^>"'/]|"[^"]*"|'[^']*')*)?)\s*/>""", RegexOption.IGNORE_CASE)
+        .findAll(text).forEach { m ->
+            if (pairedRanges.any { it.contains(m.range.first) }) return@forEach
+            val c = ProjectFs.parseAttrs(m.groupValues[1])["cmd"].orEmpty().trim()
+            if (c.isNotBlank()) out.add(TermuxCmd(if (c.length > cmdLimit) "echo 'TERMUX CMD TOO LONG: ${c.length} chars > $cmdLimit limit'" else c, m.range.first))
+        }
+    return out.sortedBy { it.rangeStart }.distinctBy { it.cmd }
 }
 
 fun stripTermuxTags(input: String): String =
-    input.replace(Regex("""<termux_run\b[^>]*?(?:/>|>[\s\S]*?</termux_run>)""",
+    input.replace(Regex("""<termux_run(?:\s+(?:[^>"'/]|"[^"]*"|'[^']*')*)?\s*(?:/>|>[\s\S]*?</termux_run>)""",
         RegexOption.IGNORE_CASE), "")

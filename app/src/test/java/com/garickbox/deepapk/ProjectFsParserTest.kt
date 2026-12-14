@@ -206,4 +206,30 @@ class ProjectFsParserTest {
         assertEquals("bash ~/deep_go.sh \"fix\"", cmds[0].cmd)
         assertEquals("git status -s", cmds[1].cmd)
     }
+
+    @Test
+    fun termux_run_paired_with_gt_redirects_and_quotes() {
+        val cmd = "echo a>b.txt 2>&1; echo \"x>y\""
+        val cmds = extractTermuxCmds("<termux_run>$cmd</termux_run>")
+        assertEquals(1, cmds.size)
+        assertEquals(cmd, cmds[0].cmd)
+    }
+
+    @Test
+    fun termux_run_selfclose_then_paired_not_swallowed() {
+        val t = "<termux_run cmd='echo a'/> keep <termux_run>echo b</termux_run>"
+        val cmds = extractTermuxCmds(t)
+        assertEquals(2, cmds.size)
+        assertEquals("echo a", cmds[0].cmd)
+        assertEquals("echo b", cmds[1].cmd)
+        assertEquals(" keep ", stripTermuxTags(t))
+    }
+
+    @Test
+    fun termux_run_too_long_explicit_error() {
+        val long = "echo " + "x".repeat(4001)
+        val cmds = extractTermuxCmds("<termux_run>$long</termux_run>")
+        assertEquals(1, cmds.size)
+        assertTrue(cmds[0].cmd.contains("TERMUX CMD TOO LONG"))
+    }
 }

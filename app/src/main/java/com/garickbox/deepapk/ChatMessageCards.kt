@@ -276,6 +276,19 @@ internal fun AssistantFooterCard(
                 }
             }
         }
+    } else if (docRep != null && !docRep.isComplete && !streaming) {
+        val dr = docRep!!
+        Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, DeepSeekBlue.copy(alpha = 0.35f)), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Column(Modifier.padding(12.dp)) {
+                Text("📄 ${dr.title}.docx", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                Text("⚠️ Документ не завершён (ответ оборвался до </doc_report>) — можно сохранить уже готовую часть как черновик.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { DocxEngine.openHtmlInBrowser(ctx, dr.title, DocxEngine.buildPreviewHtml(dr)) }, shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), modifier = Modifier.weight(1f)) { Text("🌐 Черновик HTML", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    Button(enabled = !buildingDocx, onClick = { buildingDocx = true; scope.launch { val bytes = withContext(Dispatchers.Default) { DocxEngine.buildDocxBytes(ctx, dr) }; val mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"; val uri = DocxEngine.saveExportAndNotify(ctx, "${dr.title}_черновик.docx", mime, bytes); buildingDocx = false; if (uri != null) DocxEngine.openUri(ctx, uri, mime) } }, shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), modifier = Modifier.weight(1f)) { Text(if (buildingDocx) "⏳ Сборка…" else "📥 Собрать .docx (черновик)", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+            }
+        }
     } else if (htmlWork != null) {
         Surface(
             shape = RoundedCornerShape(14.dp),

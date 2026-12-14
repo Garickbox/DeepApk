@@ -269,6 +269,7 @@ fun ChatScreen(
 
     LaunchedEffect(Unit) {
         settings = SettingsStore.load(ctx)
+        withContext(Dispatchers.IO) { ModelsApi.loadCached(ctx, settings.provider) }
         if (messages.isNotEmpty()) {
             resetSectorToTail()
             listState.scrollToItem(9999)
@@ -533,7 +534,7 @@ fun ChatScreen(
                         }
                     }
                     val writeOps = ProjectFs.extractWriteOps(last.content)
-                    val canContinueTool = !wasCancelled && !cancelRequested && continueTargetIdx == null && toolDepth < ChatSafController.SAF_MAX_TOOL_DEPTH
+                    val canContinueTool = !wasCancelled && !cancelRequested && toolDepth < ChatSafController.SAF_MAX_TOOL_DEPTH
                     if (writeOps.isNotEmpty()) {
                         if (ProjectFs.isReady(ctx)) {
                             val wRes = try {
@@ -559,8 +560,11 @@ fun ChatScreen(
                             feedbackParts.add("[SAF WRITE ERROR] Папка SAF не подключена — <fs_patch>/<fs_write> не применён.")
                         }
                     }
-                    if (canContinueTool && projectAutoRead && ProjectFs.isReady(ctx)) {
-                        val readOps = ProjectFs.extractReadOps(last.content)
+                    val readOpsAll = ProjectFs.extractReadOps(last.content)
+                    if (canContinueTool && readOpsAll.isNotEmpty() && !(projectAutoRead && ProjectFs.isReady(ctx))) {
+                        feedbackParts.add("[SAF READ SKIPPED] Папка SAF не подключена или выключено авто-чтение — теги чтения не выполнены.")
+                    } else if (canContinueTool && projectAutoRead && ProjectFs.isReady(ctx)) {
+                        val readOps = readOpsAll
                         if (readOps.isNotEmpty()) {
                             safStatus = ChatSafController.buildStatusText(readOps.first())
                             val res = ChatSafController.runSafRead(
@@ -596,6 +600,7 @@ fun ChatScreen(
                     val termuxCmds = if (canContinueTool) extractTermuxCmds(last.content).take(2) else emptyList()
                     if (termuxCmds.isNotEmpty()) {
                         if (writeFailed) {
+                            messages.getOrNull(targetIdx)?.let { curM -> messages[targetIdx] = curM.copy(content = stripTermuxTags(curM.content).replace(Regex("""\n{3,}"""), "\n\n").trim()) }
                             feedbackParts.add("[TERMUX SKIPPED] Патч SAF не применился — команда не запущена. Сначала исправь патч.")
                         } else if (projectAutoTermux && TermuxBridge.hasRunPermission(ctx)) {
                             for (tc in termuxCmds) {
@@ -631,7 +636,8 @@ fun ChatScreen(
                 streamJob = null
                 if (feedbackParts.isNotEmpty() && !cancelRequested) {
                     safStatus = "Отправляю результат ИИ…"
-                    messages.add(Message(role = "user", content = feedbackParts.joinToString("\n\n")))
+                    val autoHeader = "[AUTO-TOOL шаг ${toolDepth + 1}/${ChatSafController.SAF_MAX_TOOL_DEPTH}] Это автоматический вывод инструмента. НЕ останавливайся и НЕ переспрашивай пользователя — сразу продолжай следующими тегами fs_* / termux_run, либо дай финальный ответ без тегов, если всё готово." + if (toolDepth + 1 >= ChatSafController.SAF_MAX_TOOL_DEPTH) " Это ПОСЛЕДНИЙ доступный шаг: новые теги не выполнятся, подведи итог." else ""
+                    messages.add(Message(role = "user", content = autoHeader + "\n\n" + feedbackParts.joinToString("\n\n")))
                     persistCurrentSession()
                     startStream(scrollAnchorIdx = messages.size - 1, toolDepth = toolDepth + 1)
                 } else { safStatus = "" }

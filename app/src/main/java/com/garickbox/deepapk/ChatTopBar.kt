@@ -190,7 +190,7 @@ internal fun ChatTopBar(
                     val caps = ModelCatalog.resolveCaps(settings.provider, m.id, m.caps)
                     val badge = ModelCatalog.badgeText(caps)
                     val selMark = if (m.id == curModel) "✓ " else ""
-                    DropdownMenuItem(text = { Text("$selMark${m.id}" + if (badge.isNotBlank()) " · $badge" else "", fontSize = 12.sp, color = if (caps.isFree) Color(0xFF159947) else MaterialTheme.colorScheme.onSurface) }, onClick = { showProvMenu = false; onSelectModel(m.id) })
+                    DropdownMenuItem(text = { Text("$selMark${m.id}" + if (badge.isNotBlank()) " · $badge" else "", fontSize = 12.sp, color = if (caps.isFree) Color(0xFF159947) else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { showProvMenu = false; onSelectModel(m.id) })
                 }
                 DropdownMenuItem(
                     text = { Text("⚙ Настройки и ключи", fontSize = 13.sp, color = DeepSeekBlue) },

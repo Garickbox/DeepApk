@@ -3,10 +3,10 @@
 
 ## 1. РЕАЛЬНАЯ КАРТА ПРОЕКТА (`app/src/main/`)
 - `AndroidManifest.xml` — права (`INTERNET`, `RUN_COMMAND`, `REQUEST_INSTALL_PACKAGES`), `FileProvider`, фильтры `MAIN`, `SEND`/`SEND_MULTIPLE` и `VIEW` для `*.deepapk` (`android:host="*"` + `android:pathSuffix=".deepapk"`).
-- `java/com/garickbox/deepapk/` (35 файлов):
-  - **Ядро чата и агента:** `MainActivity.kt` (107), `ChatScreen.kt` (~1466 строк: состояние, `startStream` + авто-цикл SAF/Termux до 10 шагов, лента, модалки), `ChatSafController.kt` (`SAF_MAX_TOOL_DEPTH = 10`, `runSafRead`, `runTermuxCmd`), `ProjectFs.kt` (SAF `listTree`/`grepProject`/`readFileLines`/`applyDirect`, парсеры `<fs_*>` и `extractTermuxCmds`), `TermuxBridge.kt` (`RUN_COMMAND`, `runScriptAndWatch`, `TermuxJobHandle`), `DeepSeekApi.kt` (SSE + `thinking` + web search), `ModelCatalog.kt`, `ChatHistory.kt` (`MAX_HISTORY_CHARS = 500_000`), `ChatStore.kt`.
+- `java/com/garickbox/deepapk/` (36 файлов; мёртвый `KiloCatalog.kt` удалён — заменён `ModelsApi.kt`):
+  - **Ядро чата и агента:** `MainActivity.kt` (107), `ChatScreen.kt` (~1500 строк: состояние, `startStream` + авто-цикл SAF/Termux до 10 шагов + fallback моделей, лента, модалки), `ChatSafController.kt` (`SAF_MAX_TOOL_DEPTH = 10`, `runSafRead`, `runTermuxCmd`), `ProjectFs.kt` (SAF `listTree`/`grepProject`/`readFileLines`/`applyDirect`, парсеры `<fs_*>` и `extractTermuxCmds`), `TermuxBridge.kt` (`RUN_COMMAND`, `runScriptAndWatch`, `TermuxJobHandle`), `DeepSeekApi.kt` (SSE + авто-thinking по caps + vision `image_url`/`inline_data` + web search), `ModelCatalog.kt`, `ModelsApi.kt` (живой `/models`: FREE/caps/vision/thinking, кэш в SharedPreferences), `ChatHistory.kt` (`MAX_HISTORY_CHARS = 500_000`), `ChatStore.kt`.
   - **Вынесенные UI-компоненты и диалоги:** `ChatTopBar.kt` (`ChatTopBar`, `ChatStatusBanners`), `ChatInputBar.kt`, `ChatMessageCards.kt` (`ChatEmptyWelcome`, `UserBubbleCard`, `AssistantReasoningCard`, `AssistantFooterCard`), `ChatShareDialogs.kt` (`IncomingSkillDialog`, `IncomingShareDialog`), `ChatDrawer.kt`, `ChatWidgets.kt`, `ChatHelpers.kt`, `ChipTextField.kt`, `UserAttachments.kt` (`[Файл: ...]`), `ChatMessageDialogs.kt` (`ContextMenuDialog`, `SelectTextDialog`), `ChatPickerDialogs.kt` (`AnchorsDialog`, `CodeBlockPickerDialog`), `ChatPresetDialogs.kt`, `ChatProjectDialogs.kt` (`ProjectFsDialog`: тумблеры SAF и Авто-Termux), `ChatSkillRuleDialog.kt`, `ChatOcrDialogs.kt`, `ChatTermuxRunner.kt`.
-  - **Документы, скиллы, OCR, настройки:** `MarkdownRenderer.kt`, `DocxEngine.kt` (ГОСТ `.docx` + SVG + HTML), `PresetStore.kt` + `assets/skills/*.md` (`CURRENT_VER` **сейчас 18**), `SkillPackage.kt` (`.deepapk`), `AttachmentHelper.kt`, `OcrCache.kt`, `SettingsScreen.kt`, `SettingsDialogs.kt`, `SettingsStore.kt`, `UpdateChecker.kt`.
+  - **Документы, скиллы, OCR, настройки:** `MarkdownRenderer.kt`, `DocxEngine.kt` (ГОСТ `.docx` + пропорциональный SVG + `thead`/`colspan`/`blockquote` + HTML-превью + черновик незакрытого `doc_report`), `PresetStore.kt` + `assets/skills/*.md` (`CURRENT_VER` **сейчас 20**), `SkillPackage.kt` (`.deepapk`), `AttachmentHelper.kt`, `OcrCache.kt`, `SettingsScreen.kt`, `SettingsDialogs.kt`, `SettingsStore.kt`, `UpdateChecker.kt`.
 - **Тесты (`app/src/test/java/com/garickbox/deepapk/`, 8 файлов):** `ChatHistoryTest`, `MarkdownRendererTest`, `PresetStoreTest`, `ProjectFsParserTest`, `ProjectFsPureTest`, `SkillPackageTest`, `TermuxBridgeTest`, `UserAttachmentsTest`.
 - **CI (`.github/workflows/build.yml`):** уже запускает `./gradlew testDebugUnitTest --no-daemon` и собирает `assembleDebug`.
 
@@ -26,7 +26,14 @@
 Для команд, недоступных SAF (git, `deep_go.sh`, `deep_watch.sh`, `deep_err.sh`, `deep_install.sh`), используй тег **`<termux_run>`** (до 2 команд за ход, до 10 итераций подряд):
 - `<termux_run>bash ~/deep_go.sh "feat: описание"</termux_run>`
 - `<termux_run>timeout 60 bash ~/deep_err.sh</termux_run>`
+- **Строго парный формат:** только `<termux_run>команда</termux_run>` (без `cmd="..."`, без бэктиков-обёрток; символы `>`, `2>&1` и кавычки внутри команды безопасны). Лимит команды 4000 симв. — длиннее вернётся явная ошибка `TERMUX CMD TOO LONG`, а не обрезанный bash. `stallTimeoutSec = 120`: длинные сборки должны печатать прогресс, иначе watchdog оборвёт по тишине в логе.
+- **Сообщения `[AUTO-TOOL шаг N/10]`, `[SAF WRITE OK/ERROR]`, `[Файл: Прочитан: ...]`, `[Файл: 💻 termux ...]`** присылает сама система автоматически после твоих тегов. Не отвечай на них «ок, вижу файл» — сразу делай следующий шаг (`<fs_patch>`/`<fs_read>`/`<termux_run>`) и продолжай до полностью готового результата и зелёного CI. На последнем доступном шаге новые теги уже не выполнятся — сразу подводи итог без тегов.
 - **Правило автономии:** НЕ спрашивай у пользователя разрешение «можно пушить?» / «нажми ОК», когда правки готовы — сам запускай `<termux_run>bash ~/deep_go.sh "..."</termux_run>`, жди результат (`exit=0` и зелёный CI), при падении сам читай лог (`deep_err.sh`), сам чини код через `<fs_read>` + `<fs_patch>` и пушь повторно. Останавливайся (отвечай обычным текстом **без тегов** `<fs_*>` и `<termux_run>`), только когда задача и зелёный CI полностью завершены или упёрся в реальный тупик.
+- **Анти-стоп после tool-результатов:** после `[SAF WRITE OK/ERROR]` или `[Файл: Прочитан: ...]` сразу делай следующий шаг тегами. Запрещён пустой текст «продолжаю/готово/ждём» без `<fs_*>`/`<termux_run>`, пока задача не закрыта и CI не зелёный.
+- **Не верь своей памяти о патче:** после `fs_patch` жди `[SAF WRITE OK]`. При `[SAF WRITE ERROR]` перечитай точные строки `<fs_read>` и повтори коротким патчем ≤10 строк; длинные `<new>` с вложенными `launch`/`try`/`if` дроби на шаги.
+- **Проверка перед «готово/пуш»:** `fs_grep` новых символов и старых дублей + `git diff --check`, затем `deep_go.sh`. «Готово» = только `exit=0` и зелёный CI по HEAD SHA, а не применённые патчи.
+- **Если в одном ходе есть `fs_patch` и `termux_run`:** при ошибке патча `termux_run` может пропуститься — проверяй, реально ли команда выполнилась. Удаление файлов и пуш делай отдельной явной `<termux_run>` после подтверждённых патчей.
+- **Файлы не удалять по догадке:** сначала `fs_grep` по всему `app/src`; удаляй только при 0 использований вне определения.
 - Обычный блок ```bash / ```python выводи только если нужен ручной запуск пользователем или сложный многострочный скрипт; примеры и вывод пиши в ```text / ```kotlin.
 
 ## 4. СКРИПТЫ TERMUX И ГРАБЛИ ПРОЕКТА
@@ -35,7 +42,7 @@
 - **APK и Shizuku:** `bash ~/deep_watch.sh` (скачивает в `~/deep_apks/`), `bash ~/deep_install.sh` (при вызове `rish -c "..."` всегда закрывай ввод `</dev/null`; `shizuku autostart off`).
 - **Сеть в РФ:** для GitHub API и логов используй `wget --timeout=20` (не `curl`). Строки CI-лога префиксованы таймстампом (`' e: '`).
 - **Kotlin/Compose/Docx:**
-  - `CURRENT_VER` в `PresetStore.kt` (**сейчас 18**) всегда совпадает с разделом 1 и 4 этого файла.
+  - `CURRENT_VER` в `PresetStore.kt` (**сейчас 20**) всегда совпадает с разделом 1 и 4 этого файла.
   - В `BasicTextField`: `decorationBox = { inner -> ... }` без явного типа `() -> Unit`.
   - В Kotlin-строках нет 8-значного `\uXXXXXXXX` (только суррогаты UTF-16 или живой UTF-8).
   - В `DocxEngine.kt` выравнивание абзаца строго `left` (не `both`).

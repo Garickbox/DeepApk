@@ -75,7 +75,7 @@ object ModelsApi {
     fun fetchAndCache(ctx: Context, s: AppSettings): List<ModelMeta>? {
         return try {
             val (url, key) = endpoints(s)
-            val req = Request.Builder().url(url).header("Accept", "application/json").apply { if (key.isNotBlank()) header("Authorization", "Bearer $key") }.build()
+            val req = Request.Builder().url(url).header("Accept", "application/json").apply { if (key.isNotBlank()) { if (s.provider == "gemini") header("x-goog-api-key", key) else header("Authorization", "Bearer $key") } }.build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return null
                 val root = JSONObject(resp.body?.string() ?: return null)
@@ -106,7 +106,9 @@ object ModelsApi {
                 val ps = mutableSetOf<String>()
                 if (paramsArr != null) for (j in 0 until paramsArr.length()) ps.add(paramsArr.optString(j))
                 val caps = ModelCapabilities(o.optBoolean("isFree"), o.optBoolean("thinking"), o.optBoolean("vision"), o.optBoolean("tools", true), o.optLong("ctx"), ps)
-                out.add(ModelMeta(o.optString("id"), o.optString("tag"), o.optString("fitsFor"), o.optString("limits"), o.optString("recTemp", "0.2"), caps))
+                val meta = ModelMeta(o.optString("id"), o.optString("tag"), o.optString("fitsFor"), o.optString("limits"), o.optString("recTemp", "0.2"), caps)
+                ModelCatalog.registerCaps(meta)
+                out.add(meta)
             }
             out
         } catch (_: Exception) { emptyList() }

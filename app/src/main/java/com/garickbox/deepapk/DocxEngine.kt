@@ -117,6 +117,12 @@ object DocxEngine {
             .replace("&le;", "≤")
             .replace("&ge;", "≥")
             .replace("&approx;", "≈")
+            .replace("&alpha;", "α").replace("&beta;", "β").replace("&gamma;", "γ").replace("&delta;", "δ")
+            .replace("&Delta;", "Δ").replace("&Sigma;", "Σ").replace("&pi;", "π").replace("&lambda;", "λ")
+            .replace("&mu;", "μ").replace("&omega;", "ω").replace("&rarr;", "→").replace("&larr;", "←")
+            .replace("&harr;", "↔").replace("&infin;", "∞").replace("&ne;", "≠").replace("&isin;", "∈")
+            .replace("&notin;", "∉").replace("&radic;", "√").replace("&middot;", "·").replace("&bull;", "•")
+            .replace("&sup2;", "²").replace("&sup3;", "³")
             .replace("&quot;", "\"")
             .replace("&apos;", "'")
             .replace("&lt;", "<")
@@ -188,6 +194,7 @@ object DocxEngine {
         var fill = 0
         var mono = 0
         val stack = mutableListOf<String>()
+        val spanStack = mutableListOf<String>()
 
         fun rPrXml(): String {
             val p = StringBuilder()
@@ -212,9 +219,12 @@ object DocxEngine {
                 "sub" -> sub++
                 "sup" -> sup++
                 "code", "kbd", "samp", "tt", "pre" -> mono++
-                "span" -> if (Regex("\\b(fill|ans)\\b").containsMatchIn(attrs)) {
-                    if (attrs.contains("fill")) fill++
-                    if (attrs.contains("ans")) b++
+                "span" -> {
+                    val clsWords = Regex("class=[\"']([^\"']*)[\"']", RegexOption.IGNORE_CASE).find(attrs)?.groupValues?.get(1).orEmpty().split(Regex("\\s+")).map { it.lowercase() }
+                    val hf = "fill" in clsWords; val ha = "ans" in clsWords
+                    spanStack.add(when { hf && ha -> "fillans"; hf -> "fill"; ha -> "ans"; else -> "none" })
+                    if (hf) fill++
+                    if (ha) b++
                 }
             }
         }
@@ -231,7 +241,9 @@ object DocxEngine {
                 "sup" -> if (sup > 0) sup--
                 "code", "kbd", "samp", "tt", "pre" -> if (mono > 0) mono--
                 "span" -> {
-                    if (fill > 0) fill--
+                    val e = if (spanStack.isNotEmpty()) spanStack.removeAt(spanStack.lastIndex) else "none"
+                    if ((e == "fill" || e == "fillans") && fill > 0) fill--
+                    if ((e == "ans" || e == "fillans") && b > 0) b--
                 }
             }
         }
@@ -251,6 +263,17 @@ object DocxEngine {
             }
         }
         return sb.toString()
+    }
+
+    private fun svgExtent(markup: String): Pair<Long, Long> {
+        val vb = Regex("viewBox=[\"']\\s*([\\d.]+)[\\s,]+([\\d.]+)[\\s,]+([\\d.]+)[\\s,]+([\\d.]+)", RegexOption.IGNORE_CASE).find(markup)
+        val wAttr = Regex("\\bwidth=[\"'](\\d+(?:\\.\\d+)?)").find(markup)?.groupValues?.get(1)?.toDoubleOrNull()
+        val hAttr = Regex("\\bheight=[\"'](\\d+(?:\\.\\d+)?)").find(markup)?.groupValues?.get(1)?.toDoubleOrNull()
+        val w = vb?.groupValues?.get(3)?.toDoubleOrNull() ?: wAttr ?: 540.0
+        val h = vb?.groupValues?.get(4)?.toDoubleOrNull() ?: hAttr ?: 260.0
+        val cx = 5400000L
+        val cy = if (w > 0 && h > 0) (cx * h / w).toLong().coerceIn(900000L, 6800000L) else 2600000L
+        return cx to cy
     }
 
     private suspend fun renderSvgToPng(ctx: Context, svg: String): ByteArray? {
@@ -291,7 +314,7 @@ object DocxEngine {
                                 }, 140L)
                             }
                         }
-                        val html = "<!DOCTYPE html><html><body style=\"margin:0;padding:8px;background:#fff;display:flex;justify-content:center;align-items:center;\">$svg</body></html>"
+                        val html = "<!DOCTYPE html><html><body style=\"margin:0;padding:0;background:#fff;display:flex;justify-content:center;align-items:center;\">$svg</body></html>"
                         wv.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
                     } catch (_: Exception) {
                         if (cont.isActive) cont.resume(null)
@@ -338,8 +361,7 @@ object DocxEngine {
                         val imgNum = images.size + 1
                         val rId = "rIdImg$imgNum"
                         images.add("word/media/image$imgNum.png" to png)
-                        val cx = 5400000L // ~15cm EMU
-                        val cy = 2600000L
+                        val (cx, cy) = svgExtent(tk.markup)
                         bodyXml.append(
                             "<w:p><w:pPr><w:jc w:val=\"center\"/><w:ind w:firstLine=\"0\"/></w:pPr>" +
                                 "<w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">" +
@@ -381,14 +403,17 @@ object DocxEngine {
                             val (inner, next) = collectUntil("p", i + 1)
                             val hasSvg = inner.filterIsInstance<HToken.Svg>().isNotEmpty()
                             if (hasSvg) {
+                                if (inner.any { it is HToken.Text && it.text.isNotBlank() }) {
+                                    val textRuns = inlineRunsFromTokens(inner)
+                                    if (textRuns.isNotBlank()) bodyXml.append("<w:p><w:pPr><w:ind w:firstLine=\"709\"/><w:jc w:val=\"left\"/></w:pPr>$textRuns</w:p>")
+                                }
                                 inner.filterIsInstance<HToken.Svg>().forEach { s ->
                                     val png = renderSvgToPng(ctx, s.markup)
                                     if (png != null) {
                                         val imgNum = images.size + 1
                                         val rId = "rIdImg$imgNum"
                                         images.add("word/media/image$imgNum.png" to png)
-                                        val cx = 5400000L
-                                        val cy = 2600000L
+                                        val (cx, cy) = svgExtent(s.markup)
                                         bodyXml.append(
                                             "<w:p><w:pPr><w:jc w:val=\"center\"/><w:ind w:firstLine=\"0\"/></w:pPr>" +
                                                 "<w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">" +
@@ -415,6 +440,12 @@ object DocxEngine {
                                 val runs = inlineRunsFromTokens(inner)
                                 bodyXml.append("<w:p><w:pPr><w:ind w:firstLine=\"$ind\"/><w:jc w:val=\"$jc\"/></w:pPr>$runs</w:p>")
                             }
+                            i = next
+                        }
+                        "blockquote" -> {
+                            val (inner, next) = collectUntil("blockquote", i + 1)
+                            val runs = inlineRunsFromTokens(inner)
+                            bodyXml.append("<w:p><w:pPr><w:pBdr><w:left w:val=\"single\" w:sz=\"12\" w:space=\"8\" w:color=\"7C5CFF\"/></w:pBdr><w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"F5F5F5\"/><w:ind w:firstLine=\"0\" w:left=\"720\"/><w:jc w:val=\"left\"/></w:pPr>$runs</w:p>")
                             i = next
                         }
                         "ul", "ol" -> {
@@ -553,17 +584,22 @@ $imgRels</Relationships>"""
                 "</w:tblBorders><w:tblLayout w:type=\"autofit\"/><w:tblCellMar><w:top w:w=\"40\" w:type=\"dxa\"/><w:left w:w=\"70\" w:type=\"dxa\"/><w:bottom w:w=\"40\" w:type=\"dxa\"/><w:right w:w=\"70\" w:type=\"dxa\"/></w:tblCellMar></w:tblPr>"
         )
         var i = 0
+        var inThead = false
         while (i < tokens.size) {
             val tk = tokens[i]
+            if (tk is HToken.Open && tk.tag == "thead") { inThead = true; i++; continue }
+            if (tk is HToken.Close && tk.tag == "thead") { inThead = false; i++; continue }
             if (tk is HToken.Open && tk.tag == "tr") {
-                sb.append("<w:tr><w:trPr><w:cantSplit/></w:trPr>")
+                sb.append(if (inThead) "<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>" else "<w:tr><w:trPr><w:cantSplit/></w:trPr>")
                 i++
                 while (i < tokens.size) {
                     val ct = tokens[i]
                     if (ct is HToken.Close && ct.tag == "tr") { i++; break }
                     if (ct is HToken.Open && (ct.tag == "td" || ct.tag == "th")) {
                         val isTh = ct.tag == "th"
-                        val isCenter = isTh || ct.attrs.contains("c")
+                        val classStr = Regex("class=[\"']([^\"']*)[\"']", RegexOption.IGNORE_CASE).find(ct.attrs)?.groupValues?.get(1).orEmpty()
+                        val isCenter = isTh || Regex("\\bc\\b").containsMatchIn(classStr)
+                        val colSpan = Regex("colspan\\s*=\\s*[\"']?(\\d+)", RegexOption.IGNORE_CASE).find(ct.attrs)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 20) ?: 1
                         val cellBuf = mutableListOf<HToken>()
                         i++
                         while (i < tokens.size) {
@@ -574,7 +610,8 @@ $imgRels</Relationships>"""
                         }
                         val runs = inlineRunsFromTokens(cellBuf, "24", forceBold = isTh)
                         val jc = if (isCenter) "center" else "left"
-                        sb.append("<w:tc><w:tcPr><w:vAlign w:val=\"top\"/></w:tcPr><w:p><w:pPr><w:spacing w:line=\"240\" w:lineRule=\"auto\" w:before=\"0\" w:after=\"0\"/><w:ind w:firstLine=\"0\"/><w:jc w:val=\"$jc\"/><w:rPr><w:sz w:val=\"24\"/><w:szCs w:val=\"24\"/></w:rPr></w:pPr>$runs</w:p></w:tc>")
+                        val spanXml = if (colSpan > 1) "<w:gridSpan w:val=\"$colSpan\"/>" else ""
+                        sb.append("<w:tc><w:tcPr><w:vAlign w:val=\"top\"/>$spanXml</w:tcPr><w:p><w:pPr><w:spacing w:line=\"240\" w:lineRule=\"auto\" w:before=\"0\" w:after=\"0\"/><w:ind w:firstLine=\"0\"/><w:jc w:val=\"$jc\"/><w:rPr><w:sz w:val=\"24\"/><w:szCs w:val=\"24\"/></w:rPr></w:pPr>$runs</w:p></w:tc>")
                     } else i++
                 }
                 sb.append("</w:tr>")
@@ -637,7 +674,7 @@ $imgRels</Relationships>"""
 #doc h3{font-size:14pt;font-weight:bold;text-align:left;text-indent:0;margin:10pt 0 6pt;}
 #doc ul,#doc ol{margin:0;padding-left:2.2cm;}#doc table{border-collapse:collapse;width:100%;font-size:11pt;margin:8pt 0;}
 #doc th,#doc td{border:1px solid #000;padding:3pt 4pt;vertical-align:top;}#doc th,#doc td.c{text-align:center;}
-.pagebreak{page-break-before:always;break-before:page;}.fill{background:#fff3a0;padding:0 2px;}.ans{font-weight:bold;}
+#doc thead{display:table-header-group;}#doc tr{page-break-inside:avoid;}#doc blockquote{border-left:3pt solid #7C5CFF;background:#f5f5f5;padding:6pt 10pt;margin:8pt 0;font-style:italic;}.pagebreak{page-break-before:always;break-before:page;}.fill{background:#fff3a0;padding:0 2px;}.ans{font-weight:bold;}
 @media print{.toolbar{display:none!important;}body{background:#fff;}.sheet{margin:0;box-shadow:none;padding:0;}@page{size:A4;margin:20mm 15mm 20mm 30mm;}}</style></head>
 <body><div class="toolbar"><span class="ttl">$safeTitle</span><button onclick="window.print()">🖨 PDF / Печать</button></div>
 <div class="sheet"><div id="doc">${report.bodyHtml}</div></div></body></html>"""
