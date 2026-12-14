@@ -150,7 +150,8 @@ fun SettingsScreen(
                     SettingsRow("🔗", "Base URL", draft.customBaseUrl.removePrefix("https://")) { showProxyDialog = true }
                     HorizontalDivider(color = dividerCol)
                 }
-                SettingsRow("🔑", "API-ключ", if (activeK.isBlank()) "Не задан" else "${activeK.take(4)}•••${activeK.takeLast(4)}") { showDeepSeekKeyDialog = true }
+                SettingsRow("🔑", if (draft.provider == "kilo") "API-ключ Kilo" else "API-ключ", if (activeK.isBlank()) { if (draft.provider == "kilo") "Пусто = анонимно (:free)" else "Не задан" } else "${activeK.take(4)}•••${activeK.takeLast(4)}") { showDeepSeekKeyDialog = true }
+                if (draft.provider == "kilo") Text("Пустой ключ — анонимный режим бесплатных :free моделей. Свой ключ с app.kilo.ai убирает общий IP-лимит.", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 44.dp, end = 14.dp, bottom = 10.dp))
                 HorizontalDivider(color = dividerCol)
                 SettingsRow("🌐", "Получить ключ", pMeta.keyUrl.removePrefix("https://")) { keyLinkMeta = pMeta }
             }

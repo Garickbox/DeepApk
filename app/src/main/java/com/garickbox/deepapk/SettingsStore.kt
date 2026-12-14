@@ -11,6 +11,8 @@ data class AppSettings(
     val geminiModel: String = "gemini-4-hydrogen",
     val customBaseUrl: String = "https://api.proxyapi.ru/v1/chat/completions",
     val customModel: String = "deepseek/deepseek-v4.1-flash-1017",
+    val kiloApiKey: String = "",
+    val kiloModel: String = "kilo-auto/free",
     val thinkingEnabled: Boolean = true,
     val webSearchEnabled: Boolean = false,
     val temperature: Float = 0.2f,
@@ -22,36 +24,41 @@ data class AppSettings(
     companion object {
         const val DEFAULT_SYSTEM_PROMPT =
             "Ты — полезный ассистент. Отвечай развёрнуто, с примерами кода где уместно."
-        val ALL_PROVIDERS = listOf("custom", "deepseek", "gemini")
+        val ALL_PROVIDERS = listOf("custom", "deepseek", "gemini", "kilo")
     }
     fun hasKey(p: String = provider) = when (p) {
         "gemini" -> geminiApiKey.isNotBlank()
         "custom" -> customApiKey.isNotBlank() && customBaseUrl.isNotBlank()
+        "kilo" -> true // пустой ключ = анонимный режим бесплатных :free моделей
         else -> apiKey.isNotBlank()
     }
     fun activeKey() = when (provider) {
         "gemini" -> geminiApiKey
         "custom" -> customApiKey
+        "kilo" -> kiloApiKey
         else -> apiKey
     }
     fun withActiveKey(k: String) = when (provider) {
         "gemini" -> copy(geminiApiKey = k.trim())
         "custom" -> copy(customApiKey = k.trim())
+        "kilo" -> copy(kiloApiKey = k.trim())
         else -> copy(apiKey = k.trim())
     }
     fun activeModelLabel() = when (provider) {
         "gemini" -> geminiModel
         "custom" -> customModel
+        "kilo" -> kiloModel
         else -> model
     }
     fun withActiveModel(m: String) = when (provider) {
         "gemini" -> copy(geminiModel = m.trim())
         "custom" -> copy(customModel = m.trim())
+        "kilo" -> copy(kiloModel = m.trim())
         else -> copy(model = m.trim())
     }
     fun providerLabel(p: String = provider) = ModelCatalog.findProvider(p).title
     fun providerKeyUrl(p: String = provider) = ModelCatalog.findProvider(p).keyUrl
-    fun providerShort(p: String = provider) = when (p) { "gemini" -> "✦ Gem"; "custom" -> "🔗 Proxy"; else -> "DS" }
+    fun providerShort(p: String = provider) = when (p) { "gemini" -> "✦ Gem"; "custom" -> "🔗 Proxy"; "kilo" -> "⚡K"; else -> "DS" }
 }
 
 object SettingsStore {
@@ -74,6 +81,8 @@ object SettingsStore {
             geminiModel = gm,
             customBaseUrl = url,
             customModel = cm,
+            kiloApiKey = p.getString("kilo_api_key", "") ?: "",
+            kiloModel = (p.getString("kilo_model", "kilo-auto/free") ?: "kilo-auto/free").ifBlank { "kilo-auto/free" },
             thinkingEnabled = p.getBoolean("thinking_enabled", true),
             webSearchEnabled = ws,
             temperature = p.getFloat("temperature", 0.2f),
@@ -94,6 +103,8 @@ object SettingsStore {
             .putString("gemini_model", s.geminiModel.trim())
             .putString("custom_base_url", s.customBaseUrl.trim())
             .putString("custom_model", s.customModel.trim())
+            .putString("kilo_api_key", s.kiloApiKey.trim())
+            .putString("kilo_model", s.kiloModel.trim().ifBlank { "kilo-auto/free" })
             .putBoolean("thinking_enabled", s.thinkingEnabled)
             .putBoolean("web_search_enabled", s.webSearchEnabled)
             .remove("webSearchEnabled")

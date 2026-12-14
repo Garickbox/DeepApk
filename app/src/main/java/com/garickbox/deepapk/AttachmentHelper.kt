@@ -30,7 +30,9 @@ import kotlin.coroutines.resumeWithException
 data class AttachedFile(
     val name: String,
     val sizeLabel: String,
-    val content: String
+    val content: String,
+    val imageBase64: String? = null,
+    val imageMime: String = "image/jpeg"
 )
 
 data class IncomingShare(
@@ -38,6 +40,19 @@ data class IncomingShare(
     val text: String,
     val files: List<AttachedFile>
 )
+
+private fun encodeImageBase64(ctx: Context, uri: Uri): String? {
+    return try {
+        val bmp = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return null
+        val scale = if (bmp.width > 1280 || bmp.height > 1280) 1280f / maxOf(bmp.width, bmp.height) else 1f
+        val scaled = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt().coerceAtLeast(1), (bmp.height * scale).toInt().coerceAtLeast(1), true) else bmp
+        val baos = java.io.ByteArrayOutputStream()
+        scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, baos)
+        if (scaled !== bmp) scaled.recycle()
+        bmp.recycle()
+        android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
+    } catch (_: Exception) { null }
+}
 
 fun readAttachment(ctx: Context, uri: Uri): AttachedFile? {
     return try {
@@ -65,7 +80,8 @@ fun readAttachment(ctx: Context, uri: Uri): AttachedFile? {
         }
         val kb = (if (sizeBytes > 0) sizeBytes else raw.size.toLong()) / 1024
         val label = if (kb > 0) "${kb}KB" else "${raw.size}B"
-        AttachedFile(name = name, sizeLabel = label, content = text)
+        val img64 = if (mime.startsWith("image/")) encodeImageBase64(ctx, uri) else null
+        AttachedFile(name = name, sizeLabel = label, content = text, imageBase64 = img64, imageMime = mime.ifBlank { "image/jpeg" })
     } catch (_: Exception) {
         null
     }
@@ -277,7 +293,8 @@ suspend fun ocrImage(ctx: Context, uri: Uri): AttachedFile? {
             }
         }
 
-        if (finalText.isNullOrBlank()) return null
+        val preImg64 = if (isPdf) null else encodeImageBase64(ctx, uri)
+        if (finalText.isNullOrBlank() && preImg64 == null) return null
 
         var name = if (isPdf) "ocr_doc.pdf" else "ocr_photo.jpg"
         ctx.contentResolver.query(uri, null, null, null, null)?.use { c ->
@@ -287,8 +304,9 @@ suspend fun ocrImage(ctx: Context, uri: Uri): AttachedFile? {
             }
         }
 
-        val trimmed = if (finalText.length > 50000) finalText.take(50000) + "\n... [обрезано]" else finalText
-        AttachedFile(name = emoji + " " + name, sizeLabel = label, content = trimmed)
+        val srcText = finalText ?: "[изображение без OCR-текста — передаётся нативно vision-модели]"
+        val trimmed = if (srcText.length > 50000) srcText.take(50000) + "\n... [обрезано]" else srcText
+        AttachedFile(name = emoji + " " + name, sizeLabel = label.ifBlank { if (preImg64 != null) "image" else label }, content = trimmed, imageBase64 = preImg64)
     } catch (e: Throwable) {
         Log.e("OCR", "ocrImage: " + e.message, e)
         null

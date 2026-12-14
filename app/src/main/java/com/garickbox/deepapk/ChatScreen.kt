@@ -435,41 +435,67 @@ fun ChatScreen(
             }
             val combinedExtra = listOf(extraGlobal, fsAdd).filter { it.isNotBlank() }.joinToString("\n\n")
             val effectiveSettings = settings.copy(systemPrompt = activePreset.buildSystemPrompt(combinedExtra))
+            val fbHasImages = historySlice.any { it.images.isNotEmpty() }
+            val fbCur = effectiveSettings.activeModelLabel()
+            val fbPoolSrc = ModelsApi.loadCached(ctx, effectiveSettings.provider).ifEmpty { ModelCatalog.modelsFor(effectiveSettings.provider) }
+            val fbPool = ModelCatalog.sortModels(effectiveSettings.provider, fbPoolSrc).mapNotNull { m -> val c = ModelCatalog.resolveCaps(effectiveSettings.provider, m.id, m.caps); if (c.isFree && (!fbHasImages || c.supportsVision)) m.id else null }
+            val fbModels = if (effectiveSettings.provider == "kilo" || effectiveSettings.provider == "custom") (listOf(fbCur) + fbPool.filter { it != fbCur }).distinct().take(4) else listOf(fbCur)
+            var fbUsedModel = fbCur
+            var fbAttemptError = ""
             var wasCancelled = false
             try {
+              for (fbModel in fbModels) {
+                if (cancelRequested) break
+                fbUsedModel = fbModel
+                fbAttemptError = ""
+                var fbGotOutput = false; if (fbModel != fbCur) safStatus = "⚡ Модель занята / отказала, пробую резерв: $fbModel..."
                 DeepSeekApi.chatStream(
-                    settings = effectiveSettings,
+                    settings = effectiveSettings.withActiveModel(fbModel),
                     history = historySlice,
                     continuation = continueTargetIdx != null
                 ).collect { ev ->
                     when (ev) {
                         is StreamEvent.Reasoning -> {
                             if (safStatus.isNotEmpty()) safStatus = ""
-                            pendingReasoning.append(ev.delta)
+                            fbGotOutput = true; pendingReasoning.append(ev.delta)
                             flushDeltas(false)
                         }
                         is StreamEvent.Content -> {
                             if (safStatus.isNotEmpty()) safStatus = ""
-                            pendingContent.append(ev.delta)
+                            fbGotOutput = true; pendingContent.append(ev.delta)
                             flushDeltas(false)
                         }
                         is StreamEvent.SearchInfo -> searchInfo = "поиск ×${ev.queries}"
                         is StreamEvent.Error -> {
                             flushDeltas(true)
-                            error = ev.msg
+                            fbAttemptError = ev.msg
                         }
                         is StreamEvent.Done -> {
                             flushDeltas(true)
                             val cur = messages.getOrNull(targetIdx)
                             if (cur != null) {
                                 messages[targetIdx] = cur.copy(
-                                    usage = if (ev.usage.isNotBlank()) ev.usage else cur.usage,
+                                    usage = (if (ev.usage.isNotBlank()) ev.usage else cur.usage) + if (fbUsedModel != fbCur) " · fallback: $fbUsedModel" else "",
                                     truncated = ev.truncated
                                 )
                             }
                         }
                     }
                 }
+                if (!fbGotOutput) {
+                    if (fbAttemptError.isBlank()) fbAttemptError = "Модель не ответила"
+                    if (fbModel != fbModels.lastOrNull() && !cancelRequested) {
+                        safStatus = "⚡ Модель занята / отказала, пробую резерв: ${fbModels.getOrNull(fbModels.indexOf(fbModel) + 1).orEmpty()}..."
+                        pendingContent.clear()
+                        pendingReasoning.clear()
+                        continue
+                    }
+                    error = fbAttemptError
+                } else if (fbAttemptError.isNotBlank()) {
+                    error = fbAttemptError
+                }
+                break
+              }
             } catch (_: CancellationException) {
                 wasCancelled = true
                 flushDeltas(true)
@@ -683,6 +709,7 @@ fun ChatScreen(
         val titlePreview = typed.ifBlank { attachments.firstOrNull()?.name ?: "Чат" }
             .replace("\n", " ").take(36)
 
+        val msgImages = attachments.mapNotNull { f -> f.imageBase64?.let { MessageImage(it, f.imageMime) } }
         input = ""
         attachments.clear()
 
@@ -690,7 +717,7 @@ fun ChatScreen(
         if (messages.isEmpty() || curTitle == "Новый чат") {
             persistCurrentSession(titlePreview)
         }
-        messages.add(Message(role = "user", content = payload))
+        messages.add(Message(role = "user", content = payload, images = msgImages))
         persistCurrentSession()
         startStream(scrollAnchorIdx = messages.size - 1)
     }
@@ -778,7 +805,7 @@ fun ChatScreen(
         }
     }
 
-    if (settings.activeKey().isBlank()) {
+    if (!settings.hasKey()) {
         val pm = ModelCatalog.findProvider(settings.provider)
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(DeepSeekBlue), contentAlignment = Alignment.Center) {
@@ -851,6 +878,7 @@ fun ChatScreen(
                     onOpenPresets = { showPresetsDialog = true },
                     onSafClick = { if (!safConnected) treePicker.launch(null) else showProjectFsDialog = true },
                     onSelectProvider = { pid -> val u = settings.copy(provider = pid); settings = u; SettingsStore.save(ctx, u) },
+                    onSelectModel = { mid -> val u = settings.withActiveModel(mid); settings = u; SettingsStore.save(ctx, u) },
                     onOpenSettings = onOpenSettings,
                     onNewChat = { createNewSession() }
                 )

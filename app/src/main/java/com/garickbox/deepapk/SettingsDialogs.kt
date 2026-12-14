@@ -14,9 +14,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ProviderGuideDialog(selected: String, onSelect: (String) -> Unit, onOpenKeySite: (ProviderMeta) -> Unit, onDismiss: () -> Unit) {
@@ -55,9 +59,14 @@ fun ProviderGuideDialog(selected: String, onSelect: (String) -> Unit, onOpenKeyS
 
 @Composable
 fun RichModelDialog(provider: String, selected: String, onSelect: (String) -> Unit, onOpenKeySite: () -> Unit, onDismiss: () -> Unit) {
-    val models = remember(provider) { ModelCatalog.modelsFor(provider) }
+    val ctx = LocalContext.current
+    var models by remember(provider) { mutableStateOf(ModelCatalog.sortModels(provider, ModelsApi.loadCached(ctx, provider).ifEmpty { ModelCatalog.modelsFor(provider) })) }
     var focusedId by remember { mutableStateOf(selected) }
     var customId by remember { mutableStateOf(selected) }
+    var kiloLoading by remember { mutableStateOf(false) }
+    var kiloError by remember { mutableStateOf("") }
+    val kiloScope = rememberCoroutineScope()
+    LaunchedEffect(provider) { val fetched = withContext(Dispatchers.IO) { ModelsApi.fetchAndCache(ctx, SettingsStore.load(ctx)) }; if (!fetched.isNullOrEmpty()) models = fetched }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Модели (${ModelCatalog.findProvider(provider).title})", fontSize = 16.sp) },
@@ -75,6 +84,9 @@ fun RichModelDialog(provider: String, selected: String, onSelect: (String) -> Un
                         Column(Modifier.padding(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(m.id, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                val caps = ModelCatalog.resolveCaps(provider, m.id, m.caps)
+                                val badge = ModelCatalog.badgeText(caps)
+                                if (badge.isNotBlank()) Text(badge, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (caps.isFree) Color(0xFF159947) else DeepSeekBlue, modifier = Modifier.padding(end = 6.dp))
                                 if (isSel) Text("✓", color = DeepSeekBlue, fontWeight = FontWeight.Bold)
                             }
                             Text(m.tag, fontSize = 11.sp, color = DeepSeekBlue)
@@ -90,7 +102,10 @@ fun RichModelDialog(provider: String, selected: String, onSelect: (String) -> Un
                         }
                     }
                 }
-                if (provider == "custom") {
+                OutlinedButton(onClick = { if (!kiloLoading) { kiloLoading = true; kiloError = ""; kiloScope.launch { val fetched = withContext(Dispatchers.IO) { ModelsApi.fetchAndCache(ctx, SettingsStore.load(ctx).copy(provider = provider)) }; if (!fetched.isNullOrEmpty()) models = fetched else kiloError = "Не удалось обновить список моделей"; kiloLoading = false } } }, modifier = Modifier.fillMaxWidth()) { Text(if (kiloLoading) "⏳ Загружаю…" else "🔄 Обновить список моделей", fontSize = 12.sp) }
+                if (kiloError.isNotEmpty()) Text(kiloError, fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                if (provider == "kilo") Text("Пустой ключ = анонимные :free модели. Свой ключ с app.kilo.ai убирает общий IP-лимит.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (provider == "custom" || provider == "kilo") {
                     OutlinedTextField(value = customId, onValueChange = { customId = it }, singleLine = true, label = { Text("Свой ID модели", fontSize = 12.sp) }, modifier = Modifier.fillMaxWidth())
                     TextButton(onClick = { if (customId.isNotBlank()) onSelect(customId.trim()) }) { Text("Использовать свой ID") }
                 }

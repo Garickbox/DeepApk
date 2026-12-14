@@ -33,8 +33,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,6 +61,7 @@ internal fun ChatTopBar(
     onOpenPresets: () -> Unit,
     onSafClick: () -> Unit,
     onSelectProvider: (String) -> Unit,
+    onSelectModel: (String) -> Unit = {},
     onOpenSettings: () -> Unit,
     onNewChat: () -> Unit
 ) {
@@ -148,6 +156,12 @@ internal fun ChatTopBar(
         }
 
         var showProvMenu by remember { mutableStateOf(false) }
+        val ctxTop = LocalContext.current
+        val scopeTop = rememberCoroutineScope()
+        var topModels by remember(settings.provider) { mutableStateOf(ModelCatalog.sortModels(settings.provider, ModelsApi.loadCached(ctxTop, settings.provider).ifEmpty { ModelCatalog.modelsFor(settings.provider) })) }
+        var topLoading by remember { mutableStateOf(false) }
+        fun refreshTopModels() { if (!topLoading) { topLoading = true; scopeTop.launch { val fetched = withContext(Dispatchers.IO) { ModelsApi.fetchAndCache(ctxTop, settings) }; if (!fetched.isNullOrEmpty()) topModels = fetched; topLoading = false } } }
+        LaunchedEffect(showProvMenu) { if (showProvMenu) refreshTopModels() }
         Box(Modifier.padding(end = 8.dp)) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -169,6 +183,14 @@ internal fun ChatTopBar(
                         text = { Text("${settings.providerLabel(pid)} ($mark)", fontSize = 13.sp) },
                         onClick = { showProvMenu = false; onSelectProvider(pid) }
                     )
+                }
+                DropdownMenuItem(text = { Text(if (topLoading) "⏳ Модели…" else "🔄 Обновить список моделей", fontSize = 12.sp, color = DeepSeekBlue) }, onClick = { refreshTopModels() })
+                val curModel = settings.activeModelLabel()
+                topModels.take(12).forEach { m ->
+                    val caps = ModelCatalog.resolveCaps(settings.provider, m.id, m.caps)
+                    val badge = ModelCatalog.badgeText(caps)
+                    val selMark = if (m.id == curModel) "✓ " else ""
+                    DropdownMenuItem(text = { Text("$selMark${m.id}" + if (badge.isNotBlank()) " · $badge" else "", fontSize = 12.sp, color = if (caps.isFree) Color(0xFF159947) else MaterialTheme.colorScheme.onSurface) }, onClick = { showProvMenu = false; onSelectModel(m.id) })
                 }
                 DropdownMenuItem(
                     text = { Text("⚙ Настройки и ключи", fontSize = 13.sp, color = DeepSeekBlue) },

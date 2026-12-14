@@ -14,6 +14,8 @@ private val idGen = AtomicLong(System.currentTimeMillis() * 1000L)
 
 fun nextMsgId(): Long = idGen.incrementAndGet()
 
+data class MessageImage(val base64: String, val mime: String = "image/jpeg")
+
 data class Message(
     val id: Long = nextMsgId(),
     val role: String,
@@ -21,7 +23,8 @@ data class Message(
     val reasoning: String = "",
     val usage: String = "",
     val truncated: Boolean = false,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val images: List<MessageImage> = emptyList()
 )
 
 data class ChatSession(

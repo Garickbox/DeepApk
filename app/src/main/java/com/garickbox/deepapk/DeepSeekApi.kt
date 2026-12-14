@@ -79,6 +79,7 @@ object DeepSeekApi {
         callRef = when (settings.provider) {
             "gemini" -> streamGemini(settings, prepared)
             "custom" -> { val b = settings.customBaseUrl.trim().trimEnd('/'); streamOpenAiCompat(settings, prepared, if (b.endsWith("/chat/completions")) b else "$b/chat/completions", settings.customApiKey, settings.customModel, false) }
+            "kilo" -> streamOpenAiCompat(settings, prepared, "https://ai-gateway.kilo.ai/api/v1/chat/completions", settings.kiloApiKey.trim().ifBlank { "anonymous" }, settings.kiloModel, false)
             else -> streamOpenAiCompat(settings, prepared, "https://api.deepseek.com/chat/completions", settings.apiKey, settings.model, true)
         }
         close()
@@ -93,17 +94,47 @@ object DeepSeekApi {
         if (key.isBlank()) { trySend(StreamEvent.Error("Не задан API-ключ (${settings.providerLabel()})")); return null }
         if (!endpointUrl.startsWith("http")) { trySend(StreamEvent.Error("Неверный Base URL")); return null }
         val arr = JSONArray()
+        val caps0 = ModelCatalog.resolveCaps(settings.provider, modelName)
         if (settings.systemPrompt.isNotBlank()) arr.put(JSONObject().put("role", "system").put("content", settings.systemPrompt))
-        history.forEach { arr.put(JSONObject().put("role", it.role).put("content", it.content)) }
+        history.forEach { m ->
+            val contentAny: Any = if (m.images.isNotEmpty() && caps0.supportsVision) {
+                val parts = JSONArray().put(JSONObject().put("type", "text").put("text", m.content))
+                m.images.forEach { img -> parts.put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:${img.mime};base64,${img.base64}"))) }
+                parts
+            } else m.content
+            arr.put(JSONObject().put("role", m.role).put("content", contentAny))
+        }
         val root = JSONObject().put("model", modelName.ifBlank { "deepseek/deepseek-v4.1-flash-1017" }).put("messages", arr).put("stream", true)
             .put("max_tokens", settings.maxTokens).put("stream_options", JSONObject().put("include_usage", true))
-            .let{if(!isDirect&&modelName.contains("gemini",true))it.put("reasoning_effort",if(settings.thinkingEnabled)"high" else "low")else it.put("thinking",JSONObject().put("type",if(settings.thinkingEnabled)"enabled" else "disabled"))}
-        if (!settings.thinkingEnabled) root.put("temperature", settings.temperature.toDouble())
+            .let { r ->
+                val ml = modelName.lowercase()
+                val dsThinking = isDirect || ml.contains("deepseek") || ml.contains("glm")
+                val knownCaps = caps0.supportedParams.isNotEmpty()
+                val wantThinking = settings.thinkingEnabled || caps0.supportsThinking
+                var sentThinking = false
+                if (!caps0.supportsThinking && knownCaps) {
+                    // Живая модель из /models явно без reasoning — не шлём ни thinking, ни reasoning_effort
+                } else if (dsThinking) {
+                    r.put("thinking", JSONObject().put("type", if (wantThinking) "enabled" else "disabled"))
+                    sentThinking = wantThinking
+                } else if (wantThinking) {
+                    when {
+                        "reasoning_effort" in caps0.supportedParams -> r.put("reasoning_effort", "high")
+                        "reasoning" in caps0.supportedParams -> r.put("reasoning", JSONObject().put("effort", "high"))
+                        "include_reasoning" in caps0.supportedParams -> r.put("reasoning_effort", "high")
+                        else -> r.put("reasoning_effort", "high")
+                    }
+                    sentThinking = true
+                }
+                if (!sentThinking) r.put("temperature", settings.temperature.toDouble())
+                r
+            }
         if (isDirect && settings.webSearchEnabled) root.put("tools", JSONArray().put(JSONObject().put("type", "deepseek_web_search")).put(JSONObject().put("type", "deepseek_read_url")))
         val req = Request.Builder().url(endpointUrl).header("Authorization", "Bearer $key").header("Content-Type", "application/json").post(root.toString().toRequestBody("application/json".toMediaType())).build()
         val call = client.newCall(req)
         var lastUsage = ""
         var truncated = false; var gotC = false; var gotR = false; var done = false
+        var inThink = false; var thinkBuf = ""
         try {
             call.execute().use { resp ->
                 if (!resp.isSuccessful) {
@@ -151,7 +182,8 @@ object DeepSeekApi {
                                     }
                                     val content = delta.optString("content", "")
                                     if (content.isNotEmpty() && content != "null") {
-                                        gotC = true; trySend(StreamEvent.Content(content))
+                                        var rem = thinkBuf + content; thinkBuf = ""
+                                        while (rem.isNotEmpty()) { val tag = if (inThink) "</think>" else "<think>"; val idx = rem.indexOf(tag); if (idx >= 0) { val seg = rem.substring(0, idx); if (seg.isNotEmpty()) { if (inThink) { gotR = true; trySend(StreamEvent.Reasoning(seg)) } else { gotC = true; trySend(StreamEvent.Content(seg)) } }; rem = rem.substring(idx + tag.length); inThink = !inThink } else { val h = suffixHold(rem, tag); val seg = if (h > 0) rem.dropLast(h) else rem; thinkBuf = if (h > 0) rem.takeLast(h) else ""; if (seg.isNotEmpty()) { if (inThink) { gotR = true; trySend(StreamEvent.Reasoning(seg)) } else { gotC = true; trySend(StreamEvent.Content(seg)) } }; rem = "" } }
                                     }
                                 } catch (_: Exception) {
                                 }
@@ -171,6 +203,12 @@ object DeepSeekApi {
         }
         return call
     }
+    private fun suffixHold(s: String, tag: String): Int {
+    val maxK = minOf(s.length, tag.length - 1)
+    for (k in maxK downTo 1) if (tag.startsWith(s.takeLast(k))) return k
+    return 0
+}
+
     private fun ProducerScope<StreamEvent>.emitEnd(gotC: Boolean, gotR: Boolean, u: String, tr: Boolean) {
         if (!gotC && gotR) { trySend(StreamEvent.Done(u, true)); trySend(StreamEvent.Error("Рассуждения оборвались — нажми «⏭ Продолжить»")) }
         else if (!gotC) trySend(StreamEvent.Error("Соединение закрыто без ответа"))
@@ -183,17 +221,21 @@ object DeepSeekApi {
         val mdl = st.geminiModel.trim().ifBlank { "gemini-4-hydrogen" }
         val url = "https://generativelanguage.googleapis.com/v1beta/models/${URLEncoder.encode(mdl, "UTF-8")}:streamGenerateContent?alt=sse"
         val cts = JSONArray()
+        val gcaps = ModelCatalog.resolveCaps(st.provider, mdl)
+        val wantG = st.thinkingEnabled || gcaps.supportsThinking
         hist.forEach { m ->
             val r = if (m.role == "assistant") "model" else "user"
+            val parts = JSONArray().put(JSONObject().put("text", m.content))
+            if (gcaps.supportsVision) m.images.forEach { img -> parts.put(JSONObject().put("inline_data", JSONObject().put("mime_type", img.mime).put("data", img.base64))) }
             val l = if (cts.length() > 0) cts.getJSONObject(cts.length() - 1) else null
-            if (l != null && l.optString("role") == r) l.getJSONArray("parts").put(JSONObject().put("text", m.content))
-            else cts.put(JSONObject().put("role", r).put("parts", JSONArray().put(JSONObject().put("text", m.content))))
+            if (l != null && l.optString("role") == r) { val arrP = l.getJSONArray("parts"); for (pi in 0 until parts.length()) arrP.put(parts.optJSONObject(pi)) }
+            else cts.put(JSONObject().put("role", r).put("parts", parts))
         }
         val gen = JSONObject().put("maxOutputTokens", st.maxTokens)
-        if (!st.thinkingEnabled) gen.put("temperature", st.temperature.toDouble())
-        val tc = JSONObject().put("includeThoughts", st.thinkingEnabled)
-        if (mdl.startsWith("gemini-2.5")) tc.put("thinkingBudget", if (st.thinkingEnabled) 8192 else 0)
-        else tc.put("thinkingLevel", if (st.thinkingEnabled) "high" else "low")
+        if (!wantG) gen.put("temperature", st.temperature.toDouble())
+        val tc = JSONObject().put("includeThoughts", wantG)
+        if (mdl.startsWith("gemini-2.5")) tc.put("thinkingBudget", if (wantG) 8192 else 0)
+        else tc.put("thinkingLevel", if (wantG) "high" else "low")
         val root = JSONObject().put("contents", cts).put("generationConfig", gen.put("thinkingConfig", tc))
         if (st.systemPrompt.isNotBlank()) root.put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", st.systemPrompt))))
         if (st.webSearchEnabled) root.put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
