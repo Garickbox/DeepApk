@@ -149,6 +149,22 @@ class StreamPrepTest {
     }
 
     @Test
+    fun compaction_plan_force_below_threshold() {
+        val msgs = listOf(
+            msg("user", "меткаA-" + "x".repeat(300)),
+            msg("assistant", "меткаB-" + "x".repeat(300)),
+            msg("user", "меткаC-" + "x".repeat(300)),
+            msg("assistant", "меткаD-" + "x".repeat(300))
+        )
+        // 1200 симв. при бюджете 2000 — порог 90% не превышен (1800)
+        assertNull(StreamPrep.compactionPlan(msgs, historyBudget = 2000, compactionSummary = ""))
+        val plan = StreamPrep.compactionPlan(msgs, historyBudget = 2000, compactionSummary = "", force = true)
+        assertNotNull(plan)
+        assertTrue(plan!!.transcript.contains("меткаA-"))
+        assertEquals(1, plan.coveredCount(rawHistorySize = 4))
+    }
+
+    @Test
     fun compaction_plan_null_when_transcript_blank() {
         val msgs = listOf(msg("user", ""), msg("assistant", "x".repeat(1000)))
         assertNull(StreamPrep.compactionPlan(msgs, historyBudget = 1000, compactionSummary = ""))

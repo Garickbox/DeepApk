@@ -70,6 +70,8 @@ internal fun AgentFleetModal(
     doctorChecks: List<DoctorCheck> = emptyList(),
     onRunDoctor: () -> Unit = {},
     fallbackModel: String? = null,
+    canCompactNow: Boolean = false,
+    onCompactNow: () -> Unit = {},
     onRollbackTo: (String) -> Unit
 ) {
     var tab by remember { mutableStateOf(FleetTab.WORKERS) }
@@ -351,6 +353,23 @@ internal fun AgentFleetModal(
                                 if (cachePct != null) FleetContextRow("Кэш префикса", "⚡$cachePct%")
                                 val fallbackShown = fallbackModel ?: AgentFleet.fallbackModelFromUsage(context.usage)
                                 if (fallbackShown != null) FleetContextRow("Резервная модель (fallback)", fallbackShown)
+                                val breakdown = AgentFleet.contextBreakdown(context)
+                                if (breakdown != null) {
+                                    FleetContextRow("Бюджет истории", "${breakdown.budgetChars} симв.")
+                                    FleetContextRow(
+                                        "Доли бюджета",
+                                        "система ${breakdown.systemPercent}% · хвост ${breakdown.dynamicPercent}% · история ${breakdown.historyPercent}% · вложения ${breakdown.attachmentsPercent}% · всего ${breakdown.totalPercent}%"
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                OutlinedButton(
+                                    onClick = onCompactNow,
+                                    enabled = canCompactNow,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("🧹 Сжать контекст сейчас", fontSize = 12.5.sp)
+                                }
                                 if (context.usage.isNotBlank()) {
                                     Spacer(Modifier.height(4.dp))
                                     Text("Последний usage:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)

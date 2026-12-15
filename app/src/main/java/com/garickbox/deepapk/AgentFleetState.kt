@@ -24,12 +24,22 @@ data class FleetWorkerState(
     val error: String? = null
 )
 
+internal data class ContextBreakdown(
+    val systemPercent: Int,
+    val dynamicPercent: Int,
+    val historyPercent: Int,
+    val attachmentsPercent: Int,
+    val totalPercent: Int,
+    val budgetChars: Int
+)
+
 internal data class FleetContextSnapshot(
     val systemChars: Int,
     val dynamicChars: Int = 0,
     val historyChars: Int,
     val attachmentsChars: Int,
-    val usage: String = ""
+    val usage: String = "",
+    val historyBudgetChars: Int = 0
 ) {
     val totalChars: Int get() = systemChars + dynamicChars + historyChars + attachmentsChars
     val estimatedTokens: Int get() = totalChars / 4
@@ -141,6 +151,21 @@ internal object AgentFleet {
     fun cachePercent(usage: String): Int? {
         val m = Regex("""⚡(\d+)%""").find(usage) ?: return null
         return m.groupValues[1].toIntOrNull()
+    }
+
+    /** Разбивка контекста по частям в % от бюджета истории (ContextBreakdown-подобно, стадия 2). */
+    fun contextBreakdown(snapshot: FleetContextSnapshot): ContextBreakdown? {
+        val budget = snapshot.historyBudgetChars
+        if (budget <= 0) return null
+        fun pct(part: Int): Int = (part.toLong() * 100L / budget.toLong()).toInt()
+        return ContextBreakdown(
+            systemPercent = pct(snapshot.systemChars),
+            dynamicPercent = pct(snapshot.dynamicChars),
+            historyPercent = pct(snapshot.historyChars),
+            attachmentsPercent = pct(snapshot.attachmentsChars),
+            totalPercent = pct(snapshot.totalChars),
+            budgetChars = budget
+        )
     }
 
     /** Модель из бейджа «· fallback: X» в usage (пишет ChatScreen при отказе основной модели). */

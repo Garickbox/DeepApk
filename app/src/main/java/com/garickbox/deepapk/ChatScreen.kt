@@ -368,6 +368,61 @@ fun ChatScreen(
         }
     }
 
+    fun runManualCompaction() {
+        if (streaming || messages.isEmpty()) return
+        val presetNow = presets.firstOrNull { it.id == activePresetId } ?: presets.first()
+        val staticSystemNow = presetNow.buildSystemPrompt("")
+        val sessionNow = sessions.firstOrNull { it.id == activeSessionId }
+        val effNow = SessionModelPolicy.effectiveSettings(settings, sessionNow?.modelOverride, sessionNow?.thinkingOverride)
+        val ctxTokensNow = ModelCatalog.resolveCaps(effNow.provider, effNow.activeModelLabel()).contextLength.takeIf { it > 0L }
+        val budgetNow = resolveHistoryBudgetChars(ctxTokensNow, staticSystemNow.length, effNow.maxTokens)
+        val baseNow = StreamPrep.baseHistory(messages.toList(), compactionSummary, compactionCoveredCount)
+        val plan = StreamPrep.compactionPlan(baseNow, budgetNow, compactionSummary, force = true)
+        if (plan == null) {
+            Toast.makeText(ctx, "Нечего сжимать: старая часть истории пуста", Toast.LENGTH_SHORT).show()
+            return
+        }
+        safStatus = "🧹 Сжимаю контекст…"
+        scope.launch {
+            try {
+                val summarySettings = effNow.copy(
+                    systemPrompt = "Ты сжимаешь историю диалога в краткую выжимку фактов, решений и договорённостей для продолжения работы. Без рассуждений, только итог.",
+                    thinkingEnabled = false,
+                    webSearchEnabled = false,
+                    maxTokens = minOf(effNow.maxTokens, 4096)
+                )
+                val sb = StringBuilder()
+                val completed = kotlinx.coroutines.withTimeoutOrNull(90_000L) {
+                    DeepSeekApi.chatStream(
+                        settings = summarySettings,
+                        history = listOf(Message(role = "user", content = "Сожми историю диалога:\n\n${plan.transcript}")),
+                        continuation = false,
+                        cacheKey = activeSessionId
+                    ).collect { ev -> if (ev is StreamEvent.Content) sb.append(ev.delta) }
+                    true
+                }
+                val summary = sb.toString().trim()
+                if (completed == true && summary.isNotBlank()) {
+                    compactionSummary = summary
+                    compactionCoveredCount = plan.coveredCount(messages.size)
+                    val compacted = plan.compactedHistory(summary)
+                    messages.clear()
+                    messages.addAll(compacted)
+                    resetSectorToTail()
+                    fleetContext = StreamPrep.fleetSnapshot(staticSystemNow.length, 0, compacted, fleetContext?.usage.orEmpty(), budgetNow)
+                    persistCurrentSession()
+                    Toast.makeText(ctx, "🧹 Контекст сжат", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(ctx, "Не удалось сжать контекст", Toast.LENGTH_SHORT).show()
+                }
+            } catch (_: Exception) {
+                Toast.makeText(ctx, "Ошибка компакции", Toast.LENGTH_SHORT).show()
+            } finally {
+                safStatus = ""
+            }
+        }
+    }
+
     fun setChatPreset(pid: String) {
         activePresetId = pid
         val idx = sessions.indexOfFirst { it.id == activeSessionId }
@@ -573,7 +628,7 @@ fun ChatScreen(
                 }
             }
             historySlice = if (compactedThisTurn) baseHistory else capHistory(baseHistory, historyBudget)
-            fleetContext = StreamPrep.fleetSnapshot(staticSystem.length, combinedExtra.length, historySlice, fleetContext?.usage.orEmpty())
+            fleetContext = StreamPrep.fleetSnapshot(staticSystem.length, combinedExtra.length, historySlice, fleetContext?.usage.orEmpty(), historyBudget)
             // P1: динамический хвост — только локальная копия запроса; в messages/ChatStore не пишется
             val requestHistory = StreamPrep.requestHistory(historySlice, combinedExtra, continueTargetIdx != null)
             val fbHasImages = historySlice.any { it.images.isNotEmpty() }
@@ -1618,6 +1673,8 @@ fun ChatScreen(
             doctorChecks = doctorChecks,
             onRunDoctor = { runDoctor() },
             fallbackModel = AgentFleet.lastFallbackModel(messages),
+            canCompactNow = !streaming && messages.isNotEmpty(),
+            onCompactNow = { showFleetDialog = false; runManualCompaction() },
             onRollbackTo = { backupId ->
                 showFleetDialog = false
                 scope.launch {

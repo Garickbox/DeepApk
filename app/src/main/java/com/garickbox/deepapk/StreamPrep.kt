@@ -53,9 +53,9 @@ internal object StreamPrep {
      * транскрипт старше части пуст. Хвост — 55% бюджета; прежнее summary-сообщение
      * из старой части не попадает в транскрипт (его текст уже даёт compactionSummary).
      */
-    fun compactionPlan(baseHistory: List<Message>, historyBudget: Int, compactionSummary: String): CompactionPlan? {
+    fun compactionPlan(baseHistory: List<Message>, historyBudget: Int, compactionSummary: String, force: Boolean = false): CompactionPlan? {
         val baseChars = baseHistory.sumOf { it.content.length }
-        if (!ContextHygiene.needsCompaction(baseChars, historyBudget)) return null
+        if (!force && !ContextHygiene.needsCompaction(baseChars, historyBudget)) return null
         val tailBudget = (historyBudget * 55 / 100).coerceAtLeast(1)
         val tail = ContextHygiene.retainedTail(baseHistory, tailBudget)
         val olderAll = baseHistory.take(baseHistory.size - tail.size)
@@ -77,12 +77,13 @@ internal object StreamPrep {
     }
 
     /** Снапшот Fleet-пульта по подготовленной истории (учёт usage запроса здесь нет — его проставляет ChatScreen). */
-    fun fleetSnapshot(staticSystemChars: Int, combinedExtraChars: Int, historySlice: List<Message>, prevUsage: String): FleetContextSnapshot =
+    fun fleetSnapshot(staticSystemChars: Int, combinedExtraChars: Int, historySlice: List<Message>, prevUsage: String, historyBudgetChars: Int = 0): FleetContextSnapshot =
         FleetContextSnapshot(
             systemChars = staticSystemChars,
             dynamicChars = combinedExtraChars,
             historyChars = historySlice.sumOf { it.content.length },
             attachmentsChars = historySlice.sumOf { m -> m.images.sumOf { img -> img.toString().length } },
-            usage = prevUsage
+            usage = prevUsage,
+            historyBudgetChars = historyBudgetChars
         )
 }
