@@ -44,6 +44,8 @@ object ChatStore {
     private const val KEY_ACTIVE = "active_session_id"
 
     private fun indexFile(ctx: Context) = File(ctx.filesDir, "sessions_index.json")
+
+    private fun fleetFile(ctx: Context) = File(ctx.filesDir, "fleet_workers.json")
     private fun chatFile(ctx: Context, id: String) = File(ctx.filesDir, "chat_${id.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.json")
     private fun legacySessionsFile(ctx: Context) = File(ctx.filesDir, "sessions.json")
     private fun legacyChatsFile(ctx: Context) = File(ctx.filesDir, "chats.json")
@@ -227,6 +229,70 @@ object ChatStore {
         val snapIndex = sessions.map { it.copy(messages = emptyList()) }
         ioScope.launch {
             synchronized(lock) { writeIndexLocked(appCtx, snapIndex) }
+        }
+    }
+
+    private fun serializeFleet(workers: List<FleetWorkerState>): JSONArray {
+        val arr = JSONArray()
+        workers.forEach { w ->
+            arr.put(
+                JSONObject()
+                    .put("id", w.id)
+                    .put("name", w.name)
+                    .put("role", w.role)
+                    .put("task", w.task)
+                    .put("status", w.status.name)
+                    .put("startedAt", w.startedAt)
+                    .put("finishedAt", w.finishedAt ?: JSONObject.NULL)
+                    .put("currentStep", w.currentStep)
+                    .put("safSteps", w.safSteps)
+                    .put("attempts", w.attempts)
+                    .put("model", w.model)
+                    .put("report", w.report)
+                    .put("error", w.error ?: JSONObject.NULL)
+            )
+        }
+        return arr
+    }
+
+    /** Персистентность Fleet (стадия 2): состояние воркеров переживает смерть процесса. */
+    fun saveFleetWorkers(ctx: Context, workers: List<FleetWorkerState>) {
+        val appCtx = ctx.applicationContext
+        val snap = workers.toList()
+        ioScope.launch {
+            synchronized(lock) {
+                runCatching { atomicWrite(appCtx.filesDir, fleetFile(appCtx), serializeFleet(snap).toString()) }
+            }
+        }
+    }
+
+    fun loadFleetWorkers(ctx: Context): List<FleetWorkerState> = synchronized(lock) {
+        val f = fleetFile(ctx)
+        if (!f.exists()) return@synchronized emptyList()
+        try {
+            val arr = JSONArray(f.readText())
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val status = runCatching { FleetWorkerStatus.valueOf(o.optString("status", "ERROR")) }
+                    .getOrDefault(FleetWorkerStatus.ERROR)
+                FleetWorkerState(
+                    id = o.optLong("id"),
+                    name = o.optString("name"),
+                    role = o.optString("role"),
+                    task = o.optString("task"),
+                    status = status,
+                    startedAt = o.optLong("startedAt"),
+                    finishedAt = if (o.isNull("finishedAt")) null else o.optLong("finishedAt"),
+                    currentStep = o.optString("currentStep"),
+                    safSteps = o.optInt("safSteps"),
+                    attempts = o.optInt("attempts"),
+                    model = o.optString("model"),
+                    report = o.optString("report"),
+                    error = if (o.isNull("error")) null else o.optString("error")
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 

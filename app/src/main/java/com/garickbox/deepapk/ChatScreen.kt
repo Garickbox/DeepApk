@@ -175,7 +175,9 @@ fun ChatScreen(
     var autoTermuxHandle by remember { mutableStateOf<TermuxJobHandle?>(null) }
     var showProjectFsDialog by remember { mutableStateOf(false) }
     var showFleetDialog by remember { mutableStateOf(false) }
-    var fleetWorkers by remember { mutableStateOf<List<FleetWorkerState>>(emptyList()) }
+    var fleetWorkers by remember {
+        mutableStateOf(AgentFleet.restoreAfterProcessDeath(ChatStore.loadFleetWorkers(ctx), System.currentTimeMillis()))
+    }
     var fleetContext by remember { mutableStateOf<FleetContextSnapshot?>(null) }
     // P3/P6/P7/P10: сессионное состояние компакции, боковых вопросов и диагностики
     var compactionSummary by remember(activeSessionId) { mutableStateOf("") }
@@ -193,6 +195,10 @@ fun ChatScreen(
         if (OnboardingPolicy.needsOnboarding(settings) && !SettingsStore.onboardingDone(ctx)) {
             showOnboarding = true
         }
+    }
+
+    LaunchedEffect(fleetWorkers) {
+        ChatStore.saveFleetWorkers(ctx, fleetWorkers)
     }
     var doctorChecks by remember { mutableStateOf<List<DoctorCheck>>(emptyList()) }
     var showDocxSetupDialog by remember { mutableStateOf(false) }

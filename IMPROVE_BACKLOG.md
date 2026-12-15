@@ -28,7 +28,7 @@
 - [x] Per-chat модель и thinking: выбор модели закрепляется за сессией, не «протекает» в другие чаты. Сделано: `ChatSession.modelOverride/thinkingOverride` в индексе ChatStore (миграция старых записей — пустой оверрайд), чистая `SessionModelPolicy` (effectiveModel/effectiveThinking/effectiveSettings), стрим и бюджет контекста идут через effective-настройки активной сессии, выбор модели в топбаре пишет оверрайд сессии (глобальные настройки не трогает), чип «🧠 Think» в топбаре переключает thinking сессии; глобальный дефолт по-прежнему задаётся в настройках, тесты SessionModelPolicyTest.
 
 ## Стадия 2 — движок и надёжность
-- [ ] Персистентность состояния Fleet после смерти процесса (сериализация воркеров в ChatStore, миграция).
+- [x] Персистентность состояния Fleet после смерти процесса (сериализация воркеров в ChatStore, миграция). Сделано: ChatStore.saveFleetWorkers/loadFleetWorkers (`fleet_workers.json`, все поля FleetWorkerState; миграции старых установок не требуется — нет файла = пустой список), ChatScreen восстанавливает состояние при старте и автосохраняет при каждом изменении fleetWorkers; `AgentFleet.restoreAfterProcessDeath` честно помечает бывших RUNNING как ERROR («Процесс был завершён»), тесты FleetPersistenceTest.
 - [ ] Уведомление о завершении длинных Termux/агентских прогонов (POST_NOTIFICATIONS уже есть).
 - [ ] Явная очередь сообщений и steering-индикация: видно, что ждёт отправки, можно отменить/отредактировать.
 - [ ] Fallback-цепочки моделей прозрачно в UI: бейдж «fallback: X» уже пишется в usage — вынести в карточку Fleet.

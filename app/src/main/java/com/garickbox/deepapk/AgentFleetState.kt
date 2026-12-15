@@ -111,6 +111,25 @@ internal object AgentFleet {
     fun activeCount(list: List<FleetWorkerState>): Int =
         list.count { it.status == FleetWorkerStatus.RUNNING }
 
+    /**
+     * Восстановление после смерти процесса (стадия 2): воркеры, бывшие RUNNING
+     * на момент сохранения, честно помечаются ERROR — фоновая работа самочинно
+     * не воскрешается, завершённые состояния сохраняются как есть.
+     */
+    fun restoreAfterProcessDeath(saved: List<FleetWorkerState>, now: Long): List<FleetWorkerState> =
+        saved.map { w ->
+            if (w.status == FleetWorkerStatus.RUNNING) {
+                w.copy(
+                    status = FleetWorkerStatus.ERROR,
+                    finishedAt = now,
+                    currentStep = "",
+                    error = w.error ?: "Процесс был завершён — воркер прерван"
+                )
+            } else {
+                w
+            }
+        }
+
     fun statusLabel(status: FleetWorkerStatus): String = when (status) {
         FleetWorkerStatus.RUNNING -> "работает"
         FleetWorkerStatus.DONE -> "готово"
