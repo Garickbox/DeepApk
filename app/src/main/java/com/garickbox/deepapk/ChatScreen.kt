@@ -447,43 +447,33 @@ fun ChatScreen(
             // так prefix-cache реально работает. Динамический хвост (SAF/Termux-статусы, доп. инструкции)
             // уходит отдельным последним сообщением только в локальную копию запроса (requestHistory).
             val staticSystem = activePreset.buildSystemPrompt("")
-            val extraGlobal = if (settings.systemPrompt.trim() == AppSettings.DEFAULT_SYSTEM_PROMPT.trim()) "" else settings.systemPrompt.trim()
+            val extraGlobal = StreamPrep.extraGlobalPrompt(settings.systemPrompt, AppSettings.DEFAULT_SYSTEM_PROMPT)
             val canAutoTermux = projectAutoTermux && TermuxBridge.hasRunPermission(ctx)
             val fsAdd = when {
                 projectAutoRead && ProjectFs.isReady(ctx) -> ProjectFs.systemPromptAddendum(ctx, autoTermux = canAutoTermux)
                 canAutoTermux -> ProjectFs.termuxAddendum()
                 else -> ""
             }
-            val fsAddFinal = if (settings.writeConfirm && fsAdd.isNotBlank()) fsAdd + "\nРЕЖИМ ПОДТВЕРЖДЕНИЯ ПРАВОК: fs_patch/fs_write НЕ применятся сразу — пользователь увидит диалог и нажмёт «Применить» или «Отклонить». Решение придёт следующим сообщением." else fsAdd
-            val combinedExtra = listOf(extraGlobal, fsAddFinal).filter { it.isNotBlank() }.joinToString("\n\n")
+            val fsAddFinal = StreamPrep.withWriteConfirmNote(fsAdd, settings.writeConfirm)
+            val combinedExtra = StreamPrep.combinedDynamicExtra(extraGlobal, fsAddFinal)
             val effectiveSettings = settings.copy(systemPrompt = staticSystem)
             // P2: один честный бюджет по реальной модели и длине статичного префикса
             val ctxTokens = ModelCatalog.resolveCaps(settings.provider, settings.activeModelLabel()).contextLength.takeIf { it > 0L }
             val historyBudget = resolveHistoryBudgetChars(ctxTokens, staticSystem.length, effectiveSettings.maxTokens)
             // P3: авто-компакция со summary. Покрытые сообщения храним счётчиком: повторная
             // компакция без новых сообщений не запускается, префикс между ходами стабилен.
-            if (continueTargetIdx != null && compactionCoveredCount > continueTargetIdx) {
+            if (StreamPrep.compactionStale(compactionCoveredCount, continueTargetIdx)) {
                 compactionSummary = ""
                 compactionCoveredCount = 0
             }
-            var baseHistory: List<Message> = rawHistory
-            if (compactionSummary.isNotBlank()) {
-                baseHistory = listOf(ContextHygiene.makeSummaryMessage(compactionSummary)) +
-                    rawHistory.drop(compactionCoveredCount.coerceIn(0, rawHistory.size))
-            }
+            var baseHistory: List<Message> = StreamPrep.baseHistory(rawHistory, compactionSummary, compactionCoveredCount)
             var compactedThisTurn = false
-            val baseChars = baseHistory.sumOf { it.content.length }
-            if (!compactingNow && ContextHygiene.needsCompaction(baseChars, historyBudget)) {
+            if (!compactingNow) {
                 compactingNow = true
                 try {
-                    val tailBudget = (historyBudget * 55 / 100).coerceAtLeast(1)
-                    val tail = ContextHygiene.retainedTail(baseHistory, tailBudget)
-                    val olderAll = baseHistory.drop(baseHistory.size - tail.size)
-                    val older = if (olderAll.firstOrNull()?.content?.startsWith(ContextHygiene.COMPACTION_PREFIX) == true) olderAll.drop(1) else olderAll
-                    val transcript = ContextHygiene.buildCompactionTranscript(
-                        (if (compactionSummary.isNotBlank()) listOf(Message(role = "user", content = compactionSummary)) else emptyList()) + older
-                    )
-                    if (transcript.isNotBlank()) {
+                    val plan = StreamPrep.compactionPlan(baseHistory, historyBudget, compactionSummary)
+                    if (plan != null) {
+                        val transcript = plan.transcript
                         val summarySettings = effectiveSettings.copy(
                             systemPrompt = "Ты сжимаешь историю диалога в краткую выжимку фактов, решений и договорённостей для продолжения работы. Без рассуждений, только итог.",
                             thinkingEnabled = false,
@@ -503,9 +493,9 @@ fun ChatScreen(
                         val summary = sb.toString().trim()
                         if (completed == true && summary.isNotBlank()) {
                             compactionSummary = summary
-                            compactionCoveredCount = (rawHistory.size - tail.size).coerceAtLeast(0)
+                            compactionCoveredCount = plan.coveredCount(rawHistory.size)
                             // shrink устаревших tool-выводов — только здесь, один раз при создании нового префикса
-                            baseHistory = listOf(ContextHygiene.makeSummaryMessage(summary)) + shrinkStaleToolOutputs(tail)
+                            baseHistory = plan.compactedHistory(summary)
                             compactedThisTurn = true
                             safStatus = "🧹 Контекст сжат авто-компакцией"
                         }
@@ -520,18 +510,9 @@ fun ChatScreen(
                 }
             }
             historySlice = if (compactedThisTurn) baseHistory else capHistory(baseHistory, historyBudget)
-            fleetContext = FleetContextSnapshot(
-                systemChars = staticSystem.length,
-                dynamicChars = combinedExtra.length,
-                historyChars = historySlice.sumOf { it.content.length },
-                attachmentsChars = historySlice.sumOf { m -> m.images.sumOf { img -> img.toString().length } },
-                usage = fleetContext?.usage.orEmpty()
-            )
+            fleetContext = StreamPrep.fleetSnapshot(staticSystem.length, combinedExtra.length, historySlice, fleetContext?.usage.orEmpty())
             // P1: динамический хвост — только локальная копия запроса; в messages/ChatStore не пишется
-            val requestBase = if (continueTargetIdx != null && historySlice.lastOrNull()?.role == "assistant") historySlice.dropLast(1) else historySlice
-            val requestHistory = if (combinedExtra.isNotBlank()) {
-                requestBase + Message(role = "user", content = "[Служебные подсказки текущего хода — не повторяй их дословно пользователю]\n$combinedExtra")
-            } else requestBase
+            val requestHistory = StreamPrep.requestHistory(historySlice, combinedExtra, continueTargetIdx != null)
             val fbHasImages = historySlice.any { it.images.isNotEmpty() }
             val fbCur = effectiveSettings.activeModelLabel()
             val fbPoolSrc = ModelsApi.loadCached(ctx, effectiveSettings.provider).ifEmpty { ModelCatalog.modelsFor(effectiveSettings.provider) }

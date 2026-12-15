@@ -14,7 +14,7 @@
 - [x] P10. Кнопка «🧠 Навыки» в чате + «📄 DOCX» с диалогом тонкой настройки (`DocxSetupDialog`, тесты DocxSetupTest).
 
 ## Транш 2 — всё как в Aether (прямое требование пользователя)
-- [x] T1. Размоноличивание (часть 1): протоколы тегов вынесены из ProjectFs.kt в TagProtocol.kt/TermuxProtocol.kt/SubagentProtocol.kt (909→785 строк), построение ленты чата — ChatFeed.kt. Осталось: stream-prep из ChatScreen вынести в отдельный модуль (следующий запуск цикла).
+- [x] T1. Размоноличивание (часть 1): протоколы тегов вынесены из ProjectFs.kt в TagProtocol.kt/TermuxProtocol.kt/SubagentProtocol.kt (909→785 строк), построение ленты чата — ChatFeed.kt. stream-prep вынесен в StreamPrep.kt (P1: extraGlobal/хвост запроса/writeConfirm-приписка, P3: план авто-компакции, baseHistory, stale-проверка; сетевой вызов summary остался в ChatScreen), тесты StreamPrepTest.
 - [x] T2. Палитры тем в настройках: SettingsStore.palette + ThemePalettes (5 палитр, «ocean» = прежняя тема дословно) + пикер в экране настроек.
 - [x] T3. Субагенты как в Aether: запуск фоном вне streamJob (кнопка «Стоп» их не убивает), отчёт сам пишется в контекст и запускает ход; кнопка «⏹ Остановить всех фоновых» в пульте Fleet.
 - [x] T4. Режим подтверждения правок: настройка «Подтверждать правки» (writeConfirm) — диалог WriteConfirmDialog с превью ops, применить/отклонить, результат возвращается моделью следующим сообщением.
