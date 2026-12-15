@@ -31,7 +31,7 @@ internal fun shrinkStaleToolOutputs(
     minCharsToShrink: Int = 1200
 ): List<Message> {
     if (msgs.size <= keepRecent + 1) return msgs
-    val prefixSet = SERVICE_TOOL_DUMP_PREFIXES.toSet()
+    val prefixSet = setOf("[AUTO-TOOL", "[Файл: Прочитан:", "[Файл: \uD83D\uDCBB termux")
     val out = msgs.toMutableList()
     for (i in 1 until msgs.size - keepRecent) {
         val m = msgs[i]

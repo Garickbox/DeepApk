@@ -73,8 +73,6 @@ private sealed class ChatFeedItem(val key: String) {
     data class AssistantBlock(val msgIdx: Int, val msg: Message, val blockIdx: Int, val block: MdBlock) :
         ChatFeedItem("b_${msg.id}_$blockIdx")
     data class AssistantFooter(val msgIdx: Int, val msg: Message) : ChatFeedItem("f_${msg.id}")
-    data class Service(val msgIdx: Int, val msg: Message, val info: ServiceMessageInfo) :
-        ChatFeedItem("s_${msg.id}")
 }
 
 internal data class TermuxRunnerState(
@@ -156,7 +154,6 @@ fun ChatScreen(
     var safRetryOps by remember { mutableStateOf<List<FsReadOp>>(emptyList()) }
     var cancelRequested by remember { mutableStateOf(false) }
     var reasoningExpanded by remember { mutableStateOf<Set<Long>>(emptySet()) }
-    var serviceExpanded by remember { mutableStateOf<Set<Long>>(emptySet()) }
 
     var contextMenuMsg by remember { mutableStateOf<Message?>(null) }
     var selectTextMsg by remember { mutableStateOf<Message?>(null) }
@@ -322,7 +319,6 @@ fun ChatScreen(
         messages.addAll(loadedMsgs)
         resetSectorToTail()
         reasoningExpanded = emptySet()
-        serviceExpanded = emptySet()
         error = ""
         searchInfo = ""
         ChatStore.setActiveSessionId(ctx, session.id)
@@ -975,12 +971,7 @@ fun ChatScreen(
                                 for (i in safeStart until safeEnd) {
                                     val msg = messages[i]
                                     if (msg.role == "user") {
-                                        val serviceInfo = classifyServiceMessage(msg)
-                                        if (serviceInfo != null) {
-                                            add(ChatFeedItem.Service(i, msg, serviceInfo))
-                                        } else {
-                                            add(ChatFeedItem.UserBubble(i, msg))
-                                        }
+                                        add(ChatFeedItem.UserBubble(i, msg))
                                     } else {
                                         if (msg.reasoning.isNotBlank()) add(ChatFeedItem.AssistantReasoning(i, msg))
                                         val stripped = stripSubagentTags(stripTermuxTags(stripDocReportForMarkdown(msg.content)), "")
@@ -1048,20 +1039,6 @@ fun ChatScreen(
                                         },
                                         onLongClick = { contextMenuMsg = item.msg }
                                     )
-                                    is ChatFeedItem.Service -> {
-                                        val m = item.msg
-                                        val expanded = m.id in serviceExpanded
-                                        ServiceTranscriptCard(
-                                            msg = m,
-                                            info = item.info,
-                                            expanded = expanded,
-                                            isDark = isDark,
-                                            onToggle = {
-                                                serviceExpanded = if (expanded) serviceExpanded - m.id else serviceExpanded + m.id
-                                            },
-                                            onLongClick = { contextMenuMsg = m }
-                                        )
-                                    }
                                     is ChatFeedItem.AssistantReasoning -> {
                                         val m = item.msg
                                         val expanded = m.id in reasoningExpanded
