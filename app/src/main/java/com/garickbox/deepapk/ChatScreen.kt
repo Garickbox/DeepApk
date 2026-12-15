@@ -187,6 +187,13 @@ fun ChatScreen(
     var lastRejectedOps by remember { mutableStateOf<List<FsWriteOp>?>(null) }
     var rolledBackIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var rollbackBusyId by remember { mutableStateOf<String?>(null) }
+    var showOnboarding by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (OnboardingPolicy.needsOnboarding(settings) && !SettingsStore.onboardingDone(ctx)) {
+            showOnboarding = true
+        }
+    }
     var doctorChecks by remember { mutableStateOf<List<DoctorCheck>>(emptyList()) }
     var showDocxSetupDialog by remember { mutableStateOf(false) }
     var activeTaskPlan by remember(activeSessionId) { mutableStateOf<TaskPlan?>(TaskPlanStore.load(ctx, activeSessionId)) }
@@ -1595,6 +1602,22 @@ fun ChatScreen(
                 messages.add(Message(role = "user", content = "[SAF WRITE REJECTED] Пользователь отклонил правки: $paths. Не повторяй те же правки без изменений — предложи другой вариант или спроси, что поправить."))
                 persistCurrentSession()
                 if (!streaming) startStream(scrollAnchorIdx = messages.size - 1)
+            }
+        )
+    }
+
+    if (showOnboarding) {
+        OnboardingDialog(
+            initial = settings,
+            onFinish = { updated ->
+                settings = updated
+                SettingsStore.save(ctx, updated)
+                SettingsStore.markOnboardingDone(ctx)
+                showOnboarding = false
+            },
+            onSkip = {
+                SettingsStore.markOnboardingDone(ctx)
+                showOnboarding = false
             }
         )
     }

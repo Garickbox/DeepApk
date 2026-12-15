@@ -121,4 +121,12 @@ object SettingsStore {
             .putBoolean("write_confirm", s.writeConfirm)
             .apply()
     }
+
+    /** Онбординг первого запуска уже завершён или пропущен (стадия 1). */
+    fun onboardingDone(ctx: Context): Boolean =
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getBoolean("onboarding_done", false)
+
+    fun markOnboardingDone(ctx: Context) {
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean("onboarding_done", true).apply()
+    }
 }
