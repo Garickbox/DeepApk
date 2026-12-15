@@ -24,3 +24,30 @@ internal fun capHistory(msgs: List<Message>, maxChars: Int = MAX_HISTORY_CHARS):
     for (i in cutIdx until msgs.size) out.add(msgs[i])
     return out
 }
+
+internal fun shrinkStaleToolOutputs(
+    msgs: List<Message>,
+    keepRecent: Int = 6,
+    minCharsToShrink: Int = 1200
+): List<Message> {
+    if (msgs.size <= keepRecent + 1) return msgs
+    val prefixSet = setOf("[AUTO-TOOL", "[Файл: Прочитан:", "[Файл: \uD83D\uDCBB termux")
+    val out = msgs.toMutableList()
+    for (i in 1 until msgs.size - keepRecent) {
+        val m = msgs[i]
+        if (m.role == "user" && m.content.length >= minCharsToShrink) {
+            val firstLine = m.content.lines().firstOrNull() ?: ""
+            val isToolDump = prefixSet.any { m.content.startsWith(it) }
+            if (isToolDump) {
+                val header = firstLine.take(200)
+                val sectionTitles = m.content.lines()
+                    .filter { it.startsWith("===") || it.startsWith("[Файл: ") }
+                    .take(5)
+                    .joinToString("\n")
+                val summary = if (sectionTitles.isBlank()) header else "$header\n$sectionTitles"
+                out[i] = m.copy(content = "$summary\n[Сжато в истории: было ${m.content.length} симв. При необходимости перечитай заново через <fs_read>.]")
+            }
+        }
+    }
+    return out
+}

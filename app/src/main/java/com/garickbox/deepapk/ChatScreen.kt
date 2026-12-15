@@ -393,7 +393,7 @@ fun ChatScreen(
         } else {
             messages.dropLast(1)
         }
-        val historySlice = capHistory(rawHistory)
+        val historySlice = capHistory(shrinkStaleToolOutputs(rawHistory))
         if (continueTargetIdx != null) {
             messages[targetIdx] = messages[targetIdx].copy(truncated = false)
         }

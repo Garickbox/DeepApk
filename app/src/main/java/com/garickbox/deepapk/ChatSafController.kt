@@ -29,6 +29,7 @@ object ChatSafController {
         is FsReadOp.Tree -> "Читаю дерево ${op.path.ifBlank { "/" }}…"
         is FsReadOp.Grep -> "Ищу «${op.pattern.take(20)}»…"
         is FsReadOp.Read -> "Читаю ${op.path.substringAfterLast("/")}…"
+        is FsReadOp.Map -> "Строю карту ${op.path.ifBlank { "/" }}…"
     }
 
     fun isSafErrorMessage(content: String): Boolean =

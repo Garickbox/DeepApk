@@ -133,4 +133,42 @@ class ProjectFsPureTest {
     @Test fun is_text_no_ext_treated_as_text() {
         assertTrue(ProjectFs.isTextFile("Makefile", 100L))
     }
+
+    // ==================== applyFuzzyReplacement ====================
+
+    @Test fun fuzzy_exact_match_replaces() {
+        val (res, cnt) = ProjectFs.applyFuzzyReplacement("hello world", "world", "kotlin")
+        assertEquals(1, cnt)
+        assertEquals("hello kotlin", res)
+    }
+
+    @Test fun fuzzy_multiple_exact_returns_null() {
+        val (res, cnt) = ProjectFs.applyFuzzyReplacement("a b a", "a", "x")
+        assertNull(res)
+        assertEquals(2, cnt)
+    }
+
+    @Test fun fuzzy_trim_end_match() {
+        val hay = "fun foo() {\n    bar()\n}"
+        val old = "    bar()\n"
+        val (res, cnt) = ProjectFs.applyFuzzyReplacement(hay, old, "    baz()\n")
+        assertEquals(1, cnt)
+        assertTrue(res!!.contains("baz()"))
+    }
+
+    @Test fun fuzzy_trim_match_with_indent() {
+        val hay = "class Foo {\n    fun bar() {}\n}"
+        val old = "  fun bar() {}\n"
+        val (res, cnt) = ProjectFs.applyFuzzyReplacement(hay, old, "    fun baz() {}\n")
+        assertEquals(1, cnt)
+        assertTrue(res!!.contains("baz()"))
+    }
+
+    @Test fun fuzzy_ambiguous_returns_null() {
+        val hay = "line1\nline2\nline1\n"
+        val old = "line1\n"
+        val (res, cnt) = ProjectFs.applyFuzzyReplacement(hay, old, "X\n")
+        assertNull(res)
+        assertEquals(2, cnt)
+    }
 }

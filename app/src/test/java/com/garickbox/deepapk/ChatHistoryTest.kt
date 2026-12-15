@@ -45,4 +45,35 @@ class ChatHistoryTest {
     @Test fun default_limit_constant() {
         assertEquals(500_000, MAX_HISTORY_CHARS)
     }
+
+    @Test fun shrinkStaleToolOutputs_compresses_old_auto_tool() {
+        val msgs = listOf(
+            msg("user", "первое сообщение"),
+            msg("user", "[AUTO-TOOL шаг 1/40] Это автоматический вывод.\n" + "x".repeat(1500)),
+            msg("assistant", "ответ"),
+            msg("user", "[Файл: Прочитан: app/src/main.kt (1..100)]\n" + "y".repeat(1500)),
+            msg("assistant", "ответ2"),
+            msg("user", "свежее сообщение"),
+            msg("assistant", "ответ3")
+        )
+        val r = shrinkStaleToolOutputs(msgs, keepRecent = 3, minCharsToShrink = 1200)
+        // первые 2 tool-дампа сжаты, последние 3 не трогаем
+        assertTrue(r[1].content.contains("Сжато в истории"))
+        assertTrue(r[3].content.contains("Сжато в истории"))
+        assertFalse(r[5].content.contains("Сжато"))
+        assertFalse(r[6].content.contains("Сжато"))
+        // обычные короткие сообщения не сжимаем
+        assertEquals("первое сообщение", r[0].content)
+    }
+
+    @Test fun shrinkStaleToolOutputs_keeps_recent_and_first() {
+        val msgs = listOf(
+            msg("user", "system prompt"),
+            msg("user", "[AUTO-TOOL шаг 1/40] текст".repeat(50)),
+            msg("assistant", "a")
+        )
+        val r = shrinkStaleToolOutputs(msgs, keepRecent = 2, minCharsToShrink = 10)
+        // keepRecent=2, всего 3 сообщения -> индекс 1 не сжимается (попадает в хвост keepRecent)
+        assertEquals("[AUTO-TOOL шаг 1/40] текст".repeat(50), r[1].content)
+    }
 }

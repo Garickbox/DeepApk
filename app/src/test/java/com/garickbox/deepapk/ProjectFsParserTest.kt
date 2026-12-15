@@ -232,4 +232,25 @@ class ProjectFsParserTest {
         assertEquals(1, cmds.size)
         assertTrue(cmds[0].cmd.contains("TERMUX CMD TOO LONG"))
     }
+
+    // ==================== fs_map ====================
+
+    @Test
+    fun fs_map_self_closing_default_path() {
+        val ops = ProjectFs.extractReadOps("\u003Cfs_map/>")
+        assertEquals(1, ops.size)
+        assertEquals("", (ops[0] as FsReadOp.Map).path)
+    }
+
+    @Test
+    fun fs_map_with_path() {
+        val ops = ProjectFs.extractReadOps("\u003Cfs_map path=\"app/src/main\"/>")
+        assertEquals("app/src/main", (ops[0] as FsReadOp.Map).path)
+    }
+
+    @Test
+    fun fs_map_stripped() {
+        val out = ProjectFs.stripReadTags("\u003Cfs_map/>\u003Cfs_map path=\"a\"/>", "map")
+        assertEquals("— прочитано: map", out)
+    }
 }

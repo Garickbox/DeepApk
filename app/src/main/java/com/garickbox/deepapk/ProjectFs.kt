@@ -13,6 +13,7 @@ sealed class FsReadOp {
     data class Tree(val path: String) : FsReadOp()
     data class Grep(val pattern: String, val path: String) : FsReadOp()
     data class Read(val path: String, val start: Int, val end: Int) : FsReadOp()
+    data class Map(val path: String = "") : FsReadOp()
 }
 
 sealed class FsWriteOp {
@@ -100,15 +101,7 @@ object ProjectFs {
         "TERMUX-АВТОЗАПУСК: можно выполнять команды самому без подтверждения (до 2 за ход, до 10 шагов подряд): " +
         "СТРОГО парный <termux_run>КОМАНДА</termux_run> (без cmd-атрибута, без бэктиков; лимит 4000 симв., длинные команды должны печатать прогресс — stallTimeout 120с). Вывод и exit-код вернутся автоматически."
 
-    fun systemPromptAddendum(ctx: Context, autoTermux: Boolean = false): String {
-        val label = getLabel(ctx).ifBlank { "Проект" }
-        val base = "ДОСТУП К ПРОЕКТУ (SAF, папка «$label»): подключены реальные исходники.\n" +
-            "Не гадай и не гоняй чтение в Termux — сразу выводи до 4 тегов за ход (пути реальные из fs_tree/fs_grep):\n" +
-            "- <fs_tree/> или <fs_tree path=\"РЕАЛЬНАЯ_ПАПКА\"/>\n" +
-            "- <fs_grep pattern=\"ТЕКСТ\" path=\"РЕАЛЬНАЯ_ПАПКА\"/>\n" +
-            "- <fs_read path=\"РЕАЛЬНЫЙ_ФАЙЛ\" start=\"1\" end=\"180\"/>\n" +
-            "Правка в SAF применяется МГНОВЕННО (без кнопки ОК), а статус вернётся тебе в следующий ход:\n" +
-            "<fs_patch path=\"РЕАЛЬНЫЙ_ФАЙЛ\"><old>ТОЧНЫЙ_ФРАГМЕНТ</old><new>НОВЫЙ_КОД</new></fs_patch> или <fs_write path=\"РЕАЛЬНЫЙ_ФАЙЛ\">КОД</fs_write>.\n" +
+НОВЫЙ_КОД</old><new>НОВЫЙ_КОД</new></fs_patch> или <fs_write path=\"РЕАЛЬНЫЙ_ФАЙЛ\">КОД</fs_write>.\n" +
             "📚 КНИГИ/OCR: при вопросе про книгу/PDF сначала проверь \".ocr\" через <fs_tree path=\".ocr\"/> и <fs_grep pattern=\"СЛОВО\" path=\".ocr\"/> (внутри _name.txt и page_NNNNN.md)."
         return if (autoTermux) base + "\n" + termuxAddendum() else base
     }
@@ -425,6 +418,11 @@ object ProjectFs {
             val e = attrs["end"]?.toIntOrNull() ?: (s + 149)
             if (p.isNotBlank() && !isPlaceholderPath(p)) ops.add(m.range.first to FsReadOp.Read(p, s, e))
         }
+        Regex("""<fs_map([^>]*?)(?:/>|>[\s\S]*?</fs_map>)""", RegexOption.IGNORE_CASE).findAll(text).forEach { m ->
+            val attrs = parseAttrs(m.groupValues[1])
+            val _p = attrs["path"].orEmpty()
+            if (!isPlaceholderPath(_p)) ops.add(m.range.first to FsReadOp.Map(_p))
+        }
         return ops.sortedBy { it.first }.map { it.second }.take(4)
     }
 
@@ -433,6 +431,7 @@ object ProjectFs {
             .replace(Regex("""<fs_tree[^>]*?(?:/>|>[\s\S]*?</fs_tree>)""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""<fs_grep[^>]*?(?:/>|>[\s\S]*?</fs_grep>)""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""<fs_read[^>]*?(?:/>|>[\s\S]*?</fs_read>)""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""<fs_map[^>]*?(?:/>|>[\s\S]*?</fs_map>)""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""<termux_run\b[^>]*?(?:/>|>[\s\S]*?</termux_run>)""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""\n{3,}"""), "\n\n")
             .trim()
@@ -463,6 +462,11 @@ object ProjectFs {
                     labels.add("$fName (${op.start}..${op.end})")
                     body.append(readFileLines(ctx, op.path, op.start, op.end)).append("\n\n")
                 }
+                is FsReadOp.Map -> {
+                    val p = op.path.ifBlank { "/" }
+                    labels.add("карта $p")
+                    body.append(buildRepoMap(ctx, op.path, 60)).append("\n\n")
+                }
             }
         }
         val chipLabel = "Прочитан: " + labels.joinToString(" · ").take(64)
@@ -470,6 +474,54 @@ object ProjectFs {
         val fence = if (rawText.contains("```")) "````" else "```"
         val payload = "[Файл: $chipLabel]\n${fence}text\n$rawText\n$fence"
         return chipLabel to payload
+    }
+
+    fun buildRepoMap(ctx: Context, relPath: String = "", maxFiles: Int = 60): String {
+        val treeUri = getTreeUri(ctx) ?: return "> SAF не подключён"
+        val rootId = DocumentsContract.getTreeDocumentId(treeUri)
+        val clean = sanitizeRelPath(relPath) ?: return "> неверный путь"
+        val startId = if (clean.isEmpty()) rootId else findDoc(ctx, treeUri, clean)?.docId ?: return "> не найдено: $clean"
+
+        val textExts = setOf("kt", "java", "py", "ts", "js", "md", "json", "xml", "gradle", "kt", "kts", "properties")
+        val out = mutableListOf<String>()
+        var fileCount = 0
+
+        fun scan(parentDocId: String, prefix: String) {
+            if (fileCount >= maxFiles) return
+            val children = listChildren(ctx, treeUri, parentDocId)
+            for (child in children) {
+                if (fileCount >= maxFiles) break
+                if (child.isDir) {
+                    if (!IGNORED_DIRS.contains(child.name)) {
+                        scan(child.docId, "$prefix${child.name}/")
+                    }
+                } else {
+                    val ext = child.name.substringAfterLast('.').lowercase()
+                    if (ext in textExts) {
+                        val content = readFileLines(ctx, "$prefix${child.name}", 1, 200)
+                        val lines = content.lines()
+                        val symbols = mutableListOf<String>()
+                        for ((idx, line) in lines.withIndex()) {
+                            val trimmed = line.trim()
+                            if (trimmed.startsWith("class ") || trimmed.startsWith("object ") || trimmed.startsWith("interface ") ||
+                                trimmed.startsWith("fun ") || trimmed.startsWith("def ") || trimmed.startsWith("function ") ||
+                                trimmed.startsWith("# ")) {
+                                symbols.add("  L${idx + 1}: ${trimmed.take(80)}")
+                                if (symbols.size >= 8) break
+                            }
+                        }
+                        if (symbols.isNotEmpty()) {
+                            out.add("$prefix${child.name}:")
+                            out.addAll(symbols)
+                        }
+                        fileCount++
+                    }
+                }
+            }
+        }
+
+        scan(startId, clean.ifBlank { "/" })
+        return if (out.isEmpty()) "Символы не найдено (или папка пуста/игнорируется)" else out.joinToString("\n")
     }
 
     fun extractWriteOps(rawText: String): List<FsWriteOp> {
@@ -508,6 +560,52 @@ object ProjectFs {
         return count
     }
 
+    internal fun applyFuzzyReplacement(haystack: String, oldNorm: String, newNorm: String): Pair<String?, Int> {
+        val exactCnt = countOccurrences(haystack, oldNorm)
+        if (exactCnt == 1) return haystack.replaceFirst(oldNorm, newNorm) to 1
+        if (exactCnt > 1) return null to exactCnt
+
+        val oldLines = oldNorm.split("\n")
+        val hayLines = haystack.split("\n")
+        if (oldLines.isEmpty()) return null to 0
+
+        fun matchAt(start: Int, trimFn: (String) -> String): Boolean {
+            if (start + oldLines.size > hayLines.size) return false
+            for (i in oldLines.indices) {
+                if (trimFn(hayLines[start + i]) != trimFn(oldLines[i])) return false
+            }
+            return true
+        }
+
+        fun findMatches(trimFn: (String) -> String): Int {
+            var matches = 0
+            var lastMatchStart = -1
+            for (s in 0..(hayLines.size - oldLines.size)) {
+                if (matchAt(s, trimFn)) {
+                    matches++
+                    lastMatchStart = s
+                }
+            }
+            return if (matches == 1) lastMatchStart else -matches
+        }
+
+        val trimmedEndIdx = findMatches { it.trimEnd() }
+        if (trimmedEndIdx >= 0) {
+            val res = hayLines.toMutableList()
+            res.subList(trimmedEndIdx, trimmedEndIdx + oldLines.size) = listOf(newNorm)
+            return res.joinToString("\n") to 1
+        }
+
+        val trimmedIdx = findMatches { it.trim() }
+        if (trimmedIdx >= 0) {
+            val res = hayLines.toMutableList()
+            res.subList(trimmedIdx, trimmedIdx + oldLines.size) = listOf(newNorm)
+            return res.joinToString("\n") to 1
+        }
+
+        return null to 0
+    }
+
     fun applyDirect(ctx: Context, ops: List<FsWriteOp>): FsApplyResult = try {
         applyDirectInternal(ctx, ops)
     } catch (e: Throwable) {
@@ -538,14 +636,14 @@ object ProjectFs {
                     for ((idx, pair) in op.replacements.withIndex()) {
                         val oldNorm = pair.first.replace("\r\n", "\n")
                         val newNorm = pair.second.replace("\r\n", "\n")
-                        val cnt = countOccurrences(working, oldNorm)
-                        if (cnt != 1) {
+                        val (replaced, cnt) = applyFuzzyReplacement(working, oldNorm, newNorm)
+                        if (replaced == null) {
                             return FsApplyResult(
                                 false,
                                 "Промах якоря #${idx + 1} в $cleanPath (совпадений: $cnt, нужно 1). Файлы НЕ тронуты."
                             )
                         }
-                        working = working.replaceFirst(oldNorm, newNorm)
+                        working = replaced
                     }
                     newContents[cleanPath] = working
                 }
