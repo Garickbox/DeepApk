@@ -30,6 +30,7 @@ internal fun ChatDrawerSheet(
     activeSessionId: String?,
     onSwitchSession: (ChatSession) -> Unit,
     onDeleteSession: (String) -> Unit,
+    onExportSession: (ChatSession) -> Unit = {},
     onCloseDrawer: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenOcrBase: () -> Unit,
@@ -113,6 +114,14 @@ internal fun ChatDrawerSheet(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        "⬇",
+                                        fontSize = 13.sp,
+                                        color = DeepSeekBlue,
+                                        modifier = Modifier
+                                            .clickable { onExportSession(s) }
+                                            .padding(start = 8.dp, top = 2.dp, bottom = 2.dp)
                                     )
                                     Text(
                                         "🗑",

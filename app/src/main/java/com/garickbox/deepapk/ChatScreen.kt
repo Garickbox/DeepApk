@@ -1302,6 +1302,22 @@ fun ChatScreen(
                 activeSessionId = activeSessionId,
                 onSwitchSession = { switchSession(it); scope.launch { drawerState.close() } },
                 onDeleteSession = { deleteSession(it) },
+                    onExportSession = { s ->
+                        scope.launch {
+                            val loaded = if (s.messages.isNotEmpty()) s.messages
+                            else withContext(Dispatchers.IO) { ChatStore.loadSessionMessages(ctx, s.id) }
+                            val dateStr = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+                            val md = ChatExportPolicy.exportMarkdown(s.copy(messages = loaded), dateStr)
+                            withContext(Dispatchers.IO) {
+                                DocxEngine.saveExportAndNotify(
+                                    ctx,
+                                    ChatExportPolicy.safeFileName(s.title),
+                                    "text/markdown",
+                                    md.toByteArray(Charsets.UTF_8)
+                                )
+                            }
+                        }
+                    },
                 onCloseDrawer = { scope.launch { drawerState.close() } },
                 onOpenSettings = onOpenSettings,
                 onOpenOcrBase = { showOcrBaseDialog = true },
