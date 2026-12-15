@@ -113,7 +113,6 @@ object ProjectFs {
             "Правка в SAF применяется МГНОВЕННО (без кнопки ОК), а статус вернётся тебе в следующий ход:\n" +
             "<fs_patch path=\"РЕАЛЬНЫЙ_ФАЙЛ\"><old>ТОЧНЫЙ_ФРАГМЕНТ</old><new>НОВЫЙ_КОД</new></fs_patch> или <fs_write path=\"РЕАЛЬНЫЙ_ФАЙЛ\">КОД</fs_write>.\n" +
             "🤖 СУБАГЕНТЫ (до 3 параллельно, read-only SAF): <subagent name=\"scout\" role=\"scout\">ЗАДАЧА</subagent>.\n" +
-            "📋 ТРЕКЕР ЗАДАЧ (для многошаговой работы): выведи план <task_plan>шаг 1\nшаг 2</task_plan> и отмечай выполненное тегом <task_done:1/> — прогресс будет виден пользователю в панели.\n" +
             "📚 КНИГИ/OCR: при вопросе про книгу/PDF сначала проверь \".ocr\" через <fs_tree path=\".ocr\"/> и <fs_grep pattern=\"СЛОВО\" path=\".ocr\"/> (внутри _name.txt и page_NNNNN.md)."
         return if (autoTermux) base + "\n" + termuxAddendum() else base
     }
@@ -489,7 +488,6 @@ object ProjectFs {
     }
 
     fun buildRepoMap(ctx: Context, relPath: String = "", maxFiles: Int = 60): String {
-        RepoMapCache.get(relPath)?.let { return it }
         val treeUri = getTreeUri(ctx) ?: return "> SAF не подключён"
         val rootId = DocumentsContract.getTreeDocumentId(treeUri)
         val clean = sanitizeRelPath(relPath) ?: return "> неверный путь"
@@ -535,10 +533,8 @@ object ProjectFs {
 
         scan(startId, clean)
         val res = out.toString().trim()
-        val final = if (res.isEmpty()) "Символы не найдены (или папка пуста/игнорируется)"
+        return if (res.isEmpty()) "Символы не найдены (или папка пуста/игнорируется)"
         else if (res.length > maxChars) res.take(maxChars) + "\n... [обрезано]" else res
-        if (res.isNotEmpty()) RepoMapCache.put(relPath, final)
-        return final
     }
 
     fun extractWriteOps(rawText: String): List<FsWriteOp> {
@@ -714,7 +710,6 @@ object ProjectFs {
             if (!ok) return FsApplyResult(false, "Ошибка записи в SAF: $relPath")
             applied.add(relPath)
         }
-        if (applied.isNotEmpty()) RepoMapCache.invalidate()
         return FsApplyResult(true, "Применено (${applied.size} файл.)", applied, backupId)
     }
 
@@ -752,36 +747,25 @@ object ProjectFs {
             }
         }
         backupDir.deleteRecursively()
-            RepoMapCache.invalidate()
             FsApplyResult(true, "Откат выполнен (${manifest.length()} файл.)")
         } catch (e: Throwable) {
             FsApplyResult(false, "Ошибка отката: " + (e.message ?: e.javaClass.simpleName))
         }
     }
 
-    data class CheckpointInfo(val id: String, val timestamp: Long, val files: List<Pair<String, Boolean>>)
-
-    fun listBackups(ctx: Context): List<CheckpointInfo> {
-        val backupRoot = File(ctx.filesDir, "saf_backups")
-        if (!backupRoot.exists()) return emptyList()
-        val dirs = backupRoot.listFiles()?.filter { it.isDirectory }?.sortedByDescending { it.lastModified() }
-            ?: return emptyList()
-        return dirs.mapNotNull { dir ->
-            val manifestFile = File(dir, "manifest.json")
-            if (!manifestFile.exists()) return@mapNotNull null
-            val manifest = try { JSONArray(manifestFile.readText()) } catch (_: Throwable) { return@mapNotNull null }
-            val files = (0 until manifest.length()).mapNotNull { i ->
-                val obj = manifest.optJSONObject(i) ?: return@mapNotNull null
-                val path = obj.optString("path")
-                if (path.isBlank()) null else path to obj.optBoolean("existed", true)
-            }
-            CheckpointInfo(dir.name, dir.lastModified(), files)
-        }
-    }
-
     fun latestBackupId(ctx: Context): Pair<String, String>? {
-        val latest = listBackups(ctx).firstOrNull() ?: return null
-        return latest.id to formatBackupSummary(latest.files)
+        val backupRoot = File(ctx.filesDir, "saf_backups")
+        if (!backupRoot.exists()) return null
+        val dirs = backupRoot.listFiles()?.filter { it.isDirectory }?.sortedByDescending { it.lastModified() }
+        val latest = dirs?.firstOrNull() ?: return null
+        val manifestFile = File(latest, "manifest.json")
+        if (!manifestFile.exists()) return null
+        val manifest = JSONArray(manifestFile.readText())
+        val items = (0 until manifest.length()).map { i ->
+            val obj = manifest.getJSONObject(i)
+            obj.getString("path") to obj.getBoolean("existed")
+        }
+        return latest.name to formatBackupSummary(items)
     }
 
 }
