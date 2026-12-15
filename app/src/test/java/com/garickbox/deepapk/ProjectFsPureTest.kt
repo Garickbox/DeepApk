@@ -149,11 +149,11 @@ class ProjectFsPureTest {
     }
 
     @Test fun fuzzy_trim_end_match() {
-        val hay = "fun foo() {\n    bar()\n}"
+        val hay = "fun foo() {\n    bar()   \n}"
         val old = "    bar()\n"
         val (res, cnt) = ProjectFs.applyFuzzyReplacement(hay, old, "    baz()\n")
         assertEquals(1, cnt)
-        assertTrue(res!!.contains("baz()"))
+        assertEquals("fun foo() {\n    baz()\n}", res)
     }
 
     @Test fun fuzzy_trim_match_with_indent() {

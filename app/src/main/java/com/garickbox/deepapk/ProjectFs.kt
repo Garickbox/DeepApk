@@ -482,46 +482,48 @@ object ProjectFs {
         val clean = sanitizeRelPath(relPath) ?: return "> неверный путь"
         val startId = if (clean.isEmpty()) rootId else findDoc(ctx, treeUri, clean)?.docId ?: return "> не найдено: $clean"
 
-        val textExts = setOf("kt", "java", "py", "ts", "js", "md", "json", "xml", "gradle", "kt", "kts", "properties")
-        val out = mutableListOf<String>()
+        val textExts = setOf("kt", "java", "py", "ts", "js", "md", "kts")
+        val symRe = Regex("^((?:(?:public|private|internal|protected|open|abstract|sealed|data|enum|annotation|value|suspend|inline|override|tailrec|operator|infix|external|const)\\s+)*(?:class|object|interface|fun|def|function)\\b.+|#\\s+.+)")
+        val out = StringBuilder()
         var fileCount = 0
+        val maxChars = 12_000
 
         fun scan(parentDocId: String, prefix: String) {
-            if (fileCount >= maxFiles) return
+            if (fileCount >= maxFiles || out.length >= maxChars) return
             val children = listChildren(ctx, treeUri, parentDocId)
             for (child in children) {
-                if (fileCount >= maxFiles) break
+                if (fileCount >= maxFiles || out.length >= maxChars) break
+                val childRel = if (prefix.isEmpty()) child.name else "$prefix/${child.name}"
                 if (child.isDir) {
-                    if (!IGNORED_DIRS.contains(child.name)) {
-                        scan(child.docId, "$prefix${child.name}/")
+                    if (!IGNORED_DIRS.contains(child.name) && !child.name.startsWith(".")) {
+                        scan(child.docId, childRel)
                     }
                 } else {
-                    val ext = child.name.substringAfterLast('.').lowercase()
+                    val ext = child.name.substringAfterLast('.', "").lowercase()
                     if (ext in textExts) {
-                        val content = readFileLines(ctx, "$prefix${child.name}", 1, 200)
-                        val lines = content.lines()
+                        fileCount++
+                        val raw = readRawContent(ctx, childRel) ?: continue
                         val symbols = mutableListOf<String>()
-                        for ((idx, line) in lines.withIndex()) {
+                        raw.lineSequence().take(300).forEachIndexed { idx, line ->
+                            if (symbols.size >= 10) return@forEachIndexed
                             val trimmed = line.trim()
-                            if (trimmed.startsWith("class ") || trimmed.startsWith("object ") || trimmed.startsWith("interface ") ||
-                                trimmed.startsWith("fun ") || trimmed.startsWith("def ") || trimmed.startsWith("function ") ||
-                                trimmed.startsWith("# ")) {
-                                symbols.add("  L${idx + 1}: ${trimmed.take(80)}")
-                                if (symbols.size >= 8) break
+                            if (symRe.containsMatchIn(trimmed)) {
+                                symbols.add("  L${idx + 1}: ${trimmed.take(85)}")
                             }
                         }
                         if (symbols.isNotEmpty()) {
-                            out.add("$prefix${child.name}:")
-                            out.addAll(symbols)
+                            out.append(childRel).append(":\n")
+                            symbols.forEach { out.append(it).append('\n') }
                         }
-                        fileCount++
                     }
                 }
             }
         }
 
-        scan(startId, clean.ifBlank { "/" })
-        return if (out.isEmpty()) "Символы не найдено (или папка пуста/игнорируется)" else out.joinToString("\n")
+        scan(startId, clean)
+        val res = out.toString().trim()
+        return if (res.isEmpty()) "Символы не найдены (или папка пуста/игнорируется)"
+        else if (res.length > maxChars) res.take(maxChars) + "\n... [обрезано]" else res
     }
 
     fun extractWriteOps(rawText: String): List<FsWriteOp> {
@@ -565,9 +567,12 @@ object ProjectFs {
         if (exactCnt == 1) return haystack.replaceFirst(oldNorm, newNorm) to 1
         if (exactCnt > 1) return null to exactCnt
 
-        val oldLines = oldNorm.split("\n")
+        val stripNl = oldNorm.endsWith("\n")
+        val oldEff = if (stripNl) oldNorm.dropLast(1) else oldNorm
+        val newEff = if (stripNl && newNorm.endsWith("\n")) newNorm.dropLast(1) else newNorm
+        val oldLines = oldEff.split("\n")
         val hayLines = haystack.split("\n")
-        if (oldLines.isEmpty()) return null to 0
+        if (oldLines.isEmpty() || oldEff.isBlank()) return null to 0
 
         fun matchAt(start: Int, trimFn: (String) -> String): Boolean {
             if (start + oldLines.size > hayLines.size) return false
@@ -577,7 +582,7 @@ object ProjectFs {
             return true
         }
 
-        fun findMatches(trimFn: (String) -> String): Int {
+        fun findMatches(trimFn: (String) -> String): Pair<Int, Int> {
             var matches = 0
             var lastMatchStart = -1
             for (s in 0..(hayLines.size - oldLines.size)) {
@@ -586,21 +591,25 @@ object ProjectFs {
                     lastMatchStart = s
                 }
             }
-            return if (matches == 1) lastMatchStart else -matches
+            return matches to lastMatchStart
         }
 
-        val trimmedEndIdx = findMatches { it.trimEnd() }
-        if (trimmedEndIdx >= 0) {
+        fun replaceSlice(startIdx: Int): String {
             val res = hayLines.toMutableList()
-            res.subList(trimmedEndIdx, trimmedEndIdx + oldLines.size) = listOf(newNorm)
-            return res.joinToString("\n") to 1
+            val sub = res.subList(startIdx, startIdx + oldLines.size)
+            sub.clear()
+            sub.addAll(newEff.split("\n"))
+            return res.joinToString("\n")
         }
 
-        val trimmedIdx = findMatches { it.trim() }
-        if (trimmedIdx >= 0) {
-            val res = hayLines.toMutableList()
-            res.subList(trimmedIdx, trimmedIdx + oldLines.size) = listOf(newNorm)
-            return res.joinToString("\n") to 1
+        val (cntEnd, idxEnd) = findMatches { it.trimEnd() }
+        if (cntEnd == 1) return replaceSlice(idxEnd) to 1
+        if (cntEnd > 1) return null to cntEnd
+
+        if (oldLines.any { it.isNotBlank() }) {
+            val (cntTrim, idxTrim) = findMatches { it.trim() }
+            if (cntTrim == 1) return replaceSlice(idxTrim) to 1
+            if (cntTrim > 1) return null to cntTrim
         }
 
         return null to 0
