@@ -51,3 +51,48 @@ internal fun shrinkStaleToolOutputs(
     }
     return out
 }
+
+internal fun isDiscussionPrompt(userPrompt: String): Boolean {
+    val u = userPrompt.trim().lowercase()
+    if (u.isBlank()) return false
+    val markers = listOf(
+        "обсуди", "обсудим", "поговорим", "планерк", "планёрк",
+        "без кода", "код не пиш", "не пиши код", "без правок", "не правь",
+        "не редактируй", "не меняй", "не пуш", "только анализ", "только проверь",
+        "оцени", "посоветуй", "предложи вариант", "какие вариант", "что думаешь",
+        "объясни", "расскажи", "почему ", "как работает", "как вызыв", "есть ли в"
+    )
+    if (markers.any { u.contains(it) }) return true
+    val actionVerbs = listOf("сделай", "добавь", "почини", "исправь", "удали", "реализуй", "внедри", "перепиши", "запуш", "собери")
+    return u.endsWith("?") && actionVerbs.none { u.contains(it) }
+}
+
+internal fun shouldTriggerAutoNudge(
+    userPrompt: String,
+    assistantReply: String,
+    activePresetId: String,
+    toolDepth: Int,
+    nudgeCount: Int
+): Boolean {
+    if (nudgeCount >= 2) return false
+    if (activePresetId != "deepapk_dev" && toolDepth <= 0) return false
+    val trimmed = assistantReply.trim()
+    if (trimmed.isBlank()) return false
+    if (trimmed.contains("<fs_") || trimmed.contains("<termux_run") || trimmed.contains("<subagent")) return false
+
+    val lower = trimmed.lowercase()
+    val stalledPhrases = listOf(
+        "читаю файл", "сейчас прочитаю", "проверяю код", "сейчас проверю",
+        "запускаю сборку", "запускаю тест", "крутятся", "подожди",
+        "сейчас исправлю", "сейчас поправлю", "продолжаю работу", "приступаю к проверке"
+    )
+    val looksStalled = stalledPhrases.any { lower.contains(it) }
+    val shortStub = trimmed.length <= 240 && (trimmed.endsWith(":") || trimmed.endsWith("...") || trimmed.endsWith("…"))
+
+    if (isDiscussionPrompt(userPrompt)) {
+        // В режиме обсуждения/вопроса не мешаем нормальным ответам, спискам и выводам.
+        // Пинаем только если ИИ пообещал «читаю/проверяю/исправлю» коротким обрывком без тегов.
+        return looksStalled && trimmed.length <= 260
+    }
+    return looksStalled || shortStub
+}

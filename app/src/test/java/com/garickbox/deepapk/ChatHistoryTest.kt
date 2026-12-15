@@ -77,4 +77,57 @@ class ChatHistoryTest {
         // keepRecent=2, всего 3 сообщения -> индекс 1 не сжимается (попадает в хвост keepRecent)
         assertEquals("[AUTO-TOOL шаг 1/40] текст".repeat(50), r[1].content)
     }
+
+    @Test fun discussion_prompt_detected() {
+        assertTrue(isDiscussionPrompt("Давай обсудим архитектуру, код не пишем"))
+        assertTrue(isDiscussionPrompt("Оцени проект и предложи варианты"))
+        assertTrue(isDiscussionPrompt("Как вызывать субагентов?"))
+        assertFalse(isDiscussionPrompt("Исправь баг в ChatScreen и запуш"))
+    }
+
+    @Test fun auto_nudge_does_not_fire_on_discussion_lists() {
+        val longReply = "Вот 3 варианта решения:\n1. Вариант А.\n2. Вариант Б.\nДалее выбери:"
+        assertFalse(
+            shouldTriggerAutoNudge(
+                userPrompt = "Обсуди варианты, не правь код",
+                assistantReply = longReply,
+                activePresetId = "deepapk_dev",
+                toolDepth = 0,
+                nudgeCount = 0
+            )
+        )
+    }
+
+    @Test fun auto_nudge_fires_on_stalled_action_without_tags() {
+        assertTrue(
+            shouldTriggerAutoNudge(
+                userPrompt = "Почини сборку в ProjectFs.kt",
+                assistantReply = "Сейчас проверю файл и запущу сборку...",
+                activePresetId = "deepapk_dev",
+                toolDepth = 0,
+                nudgeCount = 0
+            )
+        )
+    }
+
+    @Test fun auto_nudge_skips_when_tags_present_or_limit_reached() {
+        assertFalse(
+            shouldTriggerAutoNudge(
+                userPrompt = "Почини сборку",
+                assistantReply = "Читаю файл: <fs_read path=\"a.kt\" start=\"1\" end=\"40\"/>",
+                activePresetId = "deepapk_dev",
+                toolDepth = 0,
+                nudgeCount = 0
+            )
+        )
+        assertFalse(
+            shouldTriggerAutoNudge(
+                userPrompt = "Почини сборку",
+                assistantReply = "Сейчас проверю код...",
+                activePresetId = "deepapk_dev",
+                toolDepth = 0,
+                nudgeCount = 2
+            )
+        )
+    }
 }

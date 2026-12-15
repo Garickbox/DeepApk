@@ -35,9 +35,12 @@ data class PromptPreset(
 object PresetStore {
     private val lock = Any()
     private const val PREF_NAME = "deepapk_presets_meta"
-    private const val CURRENT_VER = 26
+    private const val CURRENT_VER = 27
+    internal const val RESET_LEARNED_BELOW_VER = 27
     private val CORE_IDS = setOf("default", "termux", "docx_report", "deepapk_dev")
     private val REMOVED_BUILTIN_IDS = setOf("patch_dev", "writer", "study", "translator", "concise")
+
+    internal fun shouldResetLearnedOnUpgrade(savedVer: Int): Boolean = savedVer < RESET_LEARNED_BELOW_VER
 
     private fun file(ctx: Context) = File(ctx.filesDir, "presets.json")
 
@@ -118,15 +121,18 @@ object PresetStore {
             }
 
             if (savedVer < CURRENT_VER) {
+                val resetLearned = shouldResetLearnedOnUpgrade(savedVer)
                 val skillsById = parsed.associate { it.id to it.learnedSkill }
                 val out = mutableListOf<PromptPreset>()
                 freshDefaults.forEach { d ->
-                    out.add(d.copy(learnedSkill = sanitizeLearned(skillsById[d.id].orEmpty())))
+                    val nextLearned = if (resetLearned) "" else sanitizeLearned(skillsById[d.id].orEmpty())
+                    out.add(d.copy(learnedSkill = nextLearned))
                 }
                 parsed.forEach { p ->
                     val isOldRemoved = p.id in REMOVED_BUILTIN_IDS || p.isBuiltIn
                     if (p.id !in CORE_IDS && !isOldRemoved) {
-                        out.add(p.copy(isBuiltIn = false, learnedSkill = sanitizeLearned(p.learnedSkill)))
+                        val nextLearned = if (resetLearned) "" else sanitizeLearned(p.learnedSkill)
+                        out.add(p.copy(isBuiltIn = false, learnedSkill = nextLearned))
                     }
                 }
                 saveLocked(ctx, out)

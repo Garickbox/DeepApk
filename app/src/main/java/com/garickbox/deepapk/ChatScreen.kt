@@ -669,9 +669,9 @@ fun ChatScreen(
                         steeringMsg = "<steering_message>\nУточнение пользователя на лету: $pendingSteering\n</steering_message>\n\n"
                         pendingSteering = ""
                     }
-                    val autoHeader = "[AUTO-TOOL шаг ${toolDepth + 1}/${ChatSafController.SAF_MAX_TOOL_DEPTH}] Это автоматический вывод инструмента. НЕ останавливайся и НЕ переспрашивай пользователя — сразу продолжай следующими тегами fs_* / termux_run, либо дай финальный ответ без тегов, если всё готово." +
+                    val autoHeader = "[AUTO-TOOL шаг ${toolDepth + 1}/${ChatSafController.SAF_MAX_TOOL_DEPTH}] Это автоматический вывод инструмента. Если работа над кодом/фиксом продолжается — сразу продолжай следующими тегами (<fs_*>, <subagent>, <termux_run>). Если это было чтение для обсуждения/ответа или всё уже готово — дай понятный ответ без тегов." +
                         (if (toolDepth + 1 >= ChatSafController.SAF_MAX_TOOL_DEPTH) " Это ПОСЛЕДНИЙ доступный шаг: новые теги не выполнятся, подведи итог." else "") +
-                        "\n\nДоступные теги: <fs_read path=\"...\" start=\"1\" end=\"180\"/>, <fs_grep pattern=\"...\" path=\"...\"/>, <fs_patch path=\"...\"/>, <termux_run>команда</termux_run>."
+                        "\n\nДоступные теги: <fs_read path=\"...\" start=\"1\" end=\"180\"/>, <fs_grep pattern=\"...\" path=\"...\"/>, <fs_patch path=\"...\"/>, <subagent name=\"scout\" role=\"scout\">...</subagent>, <termux_run>команда</termux_run>."
                     messages.add(Message(role = "user", content = autoHeader + "\n\n" + steeringMsg + feedbackParts.joinToString("\n\n")))
                     persistCurrentSession()
                     startStream(scrollAnchorIdx = messages.size - 1, toolDepth = toolDepth + 1, nudgeCount = 0)
@@ -684,13 +684,13 @@ fun ChatScreen(
                     messages.add(Message(role = "user", content = st))
                     persistCurrentSession()
                     startStream(scrollAnchorIdx = messages.size - 1)
-                } else if (!wasCancelled && !cancelRequested && (activePresetId == "deepapk_dev" || toolDepth > 0) && nudgeCount < 2) {
+                } else if (!wasCancelled && !cancelRequested && error.isBlank()) {
                     val lastMsg = messages.getOrNull(targetIdx)?.content ?: ""
-                    val looksLikePromise = listOf("читаю", "проверяю", "запускаю", "крутятся", "жду", "сейчас исправлю", "продолжаю", "далее").any { lastMsg.lowercase().contains(it) }
-                    val endsWithColon = lastMsg.trim().endsWith(":")
-                    val hasTags = lastMsg.contains("<fs_") || lastMsg.contains("<termux_run") || lastMsg.contains("<subagent")
-                    if ((looksLikePromise || endsWithColon) && !hasTags && lastMsg.isNotBlank() && error.isBlank()) {
-                        val nudgeMsg = "[AUTO-NUDGE ${nudgeCount + 1}/2] Ты описал действие текстом, но не вывел ни одного тега (<fs_read>, <fs_patch>, <termux_run>). В DeepApk ничего не выполняется в фоне само по себе. Либо прямо сейчас выведи нужный тег, либо честно напиши финальный итог без обещаний «читаю/жду»."
+                    val lastRealUserMsg = messages.subList(0, targetIdx.coerceIn(0, messages.size))
+                        .lastOrNull { it.role == "user" && !it.content.startsWith("[AUTO-TOOL") && !it.content.startsWith("[AUTO-NUDGE") }
+                        ?.content.orEmpty()
+                    if (shouldTriggerAutoNudge(lastRealUserMsg, lastMsg, activePresetId, toolDepth, nudgeCount)) {
+                        val nudgeMsg = "[AUTO-NUDGE ${nudgeCount + 1}/2] Ты описал действие текстом, но не вывел ни одного тега (<fs_read>, <fs_patch>, <subagent>, <termux_run>). В DeepApk ничего не выполняется в фоне само по себе. Либо прямо сейчас выведи нужный тег, либо дай честный ответ без обещаний «читаю/проверяю»."
                         messages.add(Message(role = "user", content = nudgeMsg))
                         persistCurrentSession()
                         startStream(scrollAnchorIdx = messages.size - 1, toolDepth = toolDepth, nudgeCount = nudgeCount + 1)
@@ -1576,4 +1576,3 @@ fun ChatScreen(
         )
     }
 }
-

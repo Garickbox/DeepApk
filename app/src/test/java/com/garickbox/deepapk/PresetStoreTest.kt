@@ -72,4 +72,11 @@ class PresetStoreTest {
         val p = PromptPreset("default", "", "", "")
         assertEquals("", p.buildSystemPrompt())
     }
+
+    @Test fun learned_reset_below_27() {
+        assertTrue(PresetStore.shouldResetLearnedOnUpgrade(26))
+        assertTrue(PresetStore.shouldResetLearnedOnUpgrade(1))
+        assertFalse(PresetStore.shouldResetLearnedOnUpgrade(27))
+        assertFalse(PresetStore.shouldResetLearnedOnUpgrade(28))
+    }
 }
