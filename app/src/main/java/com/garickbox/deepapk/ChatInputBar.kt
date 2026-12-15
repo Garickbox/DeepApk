@@ -223,19 +223,19 @@ internal fun ChatInputBar(
                             .clickable { onSteer() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.Edit, contentDescription = "Steer", tint = Color.White)
+                        Text("↪", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(DeepSeekBlue)
-                            .clickable { onStop() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("■", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
+                    Spacer(Modifier.width(6.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(DeepSeekBlue)
+                        .clickable { onStop() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("■", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             } else {
                 val canSend = input.isNotBlank() || attachments.isNotEmpty()

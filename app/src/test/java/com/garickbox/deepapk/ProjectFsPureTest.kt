@@ -172,18 +172,20 @@ class ProjectFsPureTest {
         assertEquals(2, cnt)
     }
 
-    // ==================== backup/rollback manifest ====================
+    // ==================== formatBackupSummary ====================
 
-    @Test fun backup_manifest_json_structure() {
-        val manifest = org.json.JSONArray()
-            .put(org.json.JSONObject().put("path", "a.kt").put("existed", true).put("content", "old"))
-            .put(org.json.JSONObject().put("path", "b.kt").put("existed", false))
-        assertEquals(2, manifest.length())
-        assertEquals("a.kt", manifest.getJSONObject(0).getString("path"))
-        assertTrue(manifest.getJSONObject(0).getBoolean("existed"))
-        assertEquals("old", manifest.getJSONObject(0).getString("content"))
-        assertEquals("b.kt", manifest.getJSONObject(1).getString("path"))
-        assertFalse(manifest.getJSONObject(1).getBoolean("existed"))
-        assertFalse(manifest.getJSONObject(1).has("content"))
+    @Test fun backup_summary_formats_existing_and_new() {
+        val res = ProjectFs.formatBackupSummary(listOf("a.kt" to true, "b.kt" to false))
+        assertEquals("a.kt, b.kt (новый)", res)
+    }
+
+    @Test fun backup_summary_truncates_after_five() {
+        val items = (1..7).map { "f$it.kt" to true }
+        val res = ProjectFs.formatBackupSummary(items)
+        assertEquals("f1.kt, f2.kt, f3.kt, f4.kt, f5.kt …", res)
+    }
+
+    @Test fun backup_summary_empty() {
+        assertEquals("", ProjectFs.formatBackupSummary(emptyList()))
     }
 }

@@ -102,7 +102,16 @@ object ProjectFs {
         "TERMUX-АВТОЗАПУСК: можно выполнять команды самому без подтверждения (до 2 за ход, до 10 шагов подряд): " +
         "СТРОГО парный <termux_run>КОМАНДА</termux_run> (без cmd-атрибута, без бэктиков; лимит 4000 симв., длинные команды должны печатать прогресс — stallTimeout 120с). Вывод и exit-код вернутся автоматически."
 
-НОВЫЙ_КОД</old><new>НОВЫЙ_КОД</new></fs_patch> или <fs_write path=\"РЕАЛЬНЫЙ_ФАЙЛ\">КОД</fs_write>.\n" +
+    fun systemPromptAddendum(ctx: Context, autoTermux: Boolean = false): String {
+        val label = getLabel(ctx).ifBlank { "Проект" }
+        val base = "ДОСТУП К ПРОЕКТУ (SAF, папка «$label»): подключены реальные исходники.\n" +
+            "Не гадай и не гоняй чтение в Termux — сразу выводи до 4 тегов за ход (пути реальные из fs_tree/fs_grep):\n" +
+            "- <fs_tree/> или <fs_tree path=\"РЕАЛЬНАЯ_ПАПКА\"/>\n" +
+            "- <fs_map/> или <fs_map path=\"РЕАЛЬНАЯ_ПАПКА\"/> (карта классов/функций с номерами строк)\n" +
+            "- <fs_grep pattern=\"ТЕКСТ\" path=\"РЕАЛЬНАЯ_ПАПКА\"/>\n" +
+            "- <fs_read path=\"РЕАЛЬНЫЙ_ФАЙЛ\" start=\"1\" end=\"180\"/>\n" +
+            "Правка в SAF применяется МГНОВЕННО (без кнопки ОК), а статус вернётся тебе в следующий ход:\n" +
+            "<fs_patch path=\"РЕАЛЬНЫЙ_ФАЙЛ\"><old>ТОЧНЫЙ_ФРАГМЕНТ</old><new>НОВЫЙ_КОД</new></fs_patch> или <fs_write path=\"РЕАЛЬНЫЙ_ФАЙЛ\">КОД</fs_write>.\n" +
             "📚 КНИГИ/OCR: при вопросе про книгу/PDF сначала проверь \".ocr\" через <fs_tree path=\".ocr\"/> и <fs_grep pattern=\"СЛОВО\" path=\".ocr\"/> (внутри _name.txt и page_NNNNN.md)."
         return if (autoTermux) base + "\n" + termuxAddendum() else base
     }
@@ -484,7 +493,7 @@ object ProjectFs {
         val startId = if (clean.isEmpty()) rootId else findDoc(ctx, treeUri, clean)?.docId ?: return "> не найдено: $clean"
 
         val textExts = setOf("kt", "java", "py", "ts", "js", "md", "kts")
-        val symRe = Regex("^((?:(?:public|private|internal|protected|open|abstract|sealed|data|enum|annotation|value|suspend|inline|override|tailrec|operator|infix|external|const)\\s+)*(?:class|object|interface|fun|def|function)\\b.+|#\\s+.+)")
+        val symRe = Regex("""^((?:(?:public|private|internal|protected|open|abstract|sealed|data|enum|annotation|value|suspend|inline|override|tailrec|operator|infix|external|const)\s+)*(?:class|object|interface|fun|def|function)\b.+|#\s+.+)""")
         val out = StringBuilder()
         var fileCount = 0
         val maxChars = 12_000
@@ -642,7 +651,7 @@ object ProjectFs {
                     val origBytes = readBytesDoc(ctx, treeUri, doc.docId)
                         ?: return FsApplyResult(false, "Не удалось прочитать: $cleanPath")
                     val origText = String(origBytes, Charsets.UTF_8)
-                    originalContents[cleanPath] = origText
+                    if (!originalContents.containsKey(cleanPath)) originalContents[cleanPath] = origText
                     var curText = newContents[cleanPath] ?: origText
                     val norm = curText.replace("\r\n", "\n")
                     var working = norm
@@ -661,9 +670,12 @@ object ProjectFs {
                     newContents[cleanPath] = working
                 }
                 is FsWriteOp.Write -> {
-                    // для Write проверим, существовал ли файл
-                    val doc = findDoc(ctx, treeUri, cleanPath)
-                    originalContents[cleanPath] = doc?.let { readBytesDoc(ctx, treeUri, it.docId)?.let { String(it, Charsets.UTF_8) } }
+                    if (!originalContents.containsKey(cleanPath)) {
+                        val doc = findDoc(ctx, treeUri, cleanPath)
+                        originalContents[cleanPath] = doc?.takeIf { !it.isDir }?.let {
+                            readBytesDoc(ctx, treeUri, it.docId)?.let { bytes -> String(bytes, Charsets.UTF_8) }
+                        }
+                    }
                     newContents[cleanPath] = op.content.replace("\r\n", "\n")
                 }
             }
@@ -700,6 +712,14 @@ object ProjectFs {
         return FsApplyResult(true, "Применено (${applied.size} файл.)", applied, backupId)
     }
 
+    internal fun formatBackupSummary(items: List<Pair<String, Boolean>>): String {
+        if (items.isEmpty()) return ""
+        val filesDesc = items.take(5).map { (path, existed) ->
+            if (existed) path else "$path (новый)"
+        }
+        return if (items.size > 5) filesDesc.joinToString(", ") + " …" else filesDesc.joinToString(", ")
+    }
+
     fun rollbackBackup(ctx: Context, backupId: String): FsApplyResult = try {
         val backupDir = File(ctx.filesDir, "saf_backups/$backupId")
         if (!backupDir.exists()) return FsApplyResult(false, "Чекпоинт не найден: $backupId")
@@ -709,21 +729,22 @@ object ProjectFs {
             val obj = manifest.getJSONObject(i)
             val path = obj.getString("path")
             val existed = obj.getBoolean("existed")
-            val cleanPath = sanitizeRelPath(path) ?: continue
+            val cleanPath = sanitizeRelPath(path)?.takeIf { it.isNotEmpty() } ?: continue
             if (existed) {
                 val content = obj.getString("content")
-                val doc = findDoc(ctx, treeUri, cleanPath)
+                val ensured = ensureFileDoc(ctx, treeUri, cleanPath)
                     ?: return FsApplyResult(false, "Файл не найден для отката: $cleanPath")
-                val ok = writeBytesDoc(ctx, treeUri, doc.docId, content.toByteArray(Charsets.UTF_8))
+                val ok = writeBytesDoc(ctx, treeUri, ensured.first.docId, content.toByteArray(Charsets.UTF_8))
                 if (!ok) return FsApplyResult(false, "Ошибка отката: $cleanPath")
             } else {
-                // файл создавался в патче — удаляем
                 val doc = findDoc(ctx, treeUri, cleanPath)
                 if (doc != null && !doc.isDir) {
-                    DocumentsContract.deleteDocument(ctx.contentResolver, doc.docId)
+                    val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, doc.docId)
+                    DocumentsContract.deleteDocument(ctx.contentResolver, docUri)
                 }
             }
         }
+        backupDir.deleteRecursively()
         FsApplyResult(true, "Откат выполнен (${manifest.length()} файл.)")
     } catch (e: Throwable) {
         FsApplyResult(false, "Ошибка отката: " + (e.message ?: e.javaClass.simpleName))
@@ -737,18 +758,11 @@ object ProjectFs {
         val manifestFile = File(latest, "manifest.json")
         if (!manifestFile.exists()) return null
         val manifest = JSONArray(manifestFile.readText())
-        val filesDesc = mutableListOf<String>()
-        for (i in 0 until manifest.length().coerceAtMost(5)) {
+        val items = (0 until manifest.length()).map { i ->
             val obj = manifest.getJSONObject(i)
-            filesDesc.add(obj.getString("path") + if (obj.getBoolean("existed")) "" else " (новый)")
+            obj.getString("path") to obj.getBoolean("existed")
         }
-        val desc = if (manifest.length() > 5) filesDesc.joinToString(", ") + " …" else filesDesc.joinToString(", ")
-        latest.name to desc
-    }
-
-    private fun File.deleteRecursively() {
-        if (isDirectory) listFiles()?.forEach { it.deleteRecursively() }
-        delete()
+        return latest.name to formatBackupSummary(items)
     }
 
 }

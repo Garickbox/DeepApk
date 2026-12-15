@@ -1373,7 +1373,7 @@ fun ChatScreen(
     }
 
     if (showProjectFsDialog) {
-        val rollbackInfo = remember { ProjectFs.latestBackupId(ctx) }
+        val rollbackInfo = remember(showProjectFsDialog) { ProjectFs.latestBackupId(ctx) }
         ProjectFsDialog(
             projectLabel = projectLabel,
             projectAutoRead = projectAutoRead,
@@ -1399,9 +1399,12 @@ fun ChatScreen(
                 showProjectFsDialog = false
             },
             onRollback = {
-                scope.launch {
-                    val res = withContext(Dispatchers.IO) { ProjectFs.rollbackBackup(ctx, rollbackInfo!!.first) }
-                    Toast.makeText(ctx, res.message, Toast.LENGTH_SHORT).show()
+                rollbackInfo?.let { info ->
+                    scope.launch {
+                        val res = withContext(Dispatchers.IO) { ProjectFs.rollbackBackup(ctx, info.first) }
+                        Toast.makeText(ctx, res.message, Toast.LENGTH_SHORT).show()
+                        if (res.ok) showProjectFsDialog = false
+                    }
                 }
             },
             hasRollback = rollbackInfo != null
