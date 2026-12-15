@@ -53,4 +53,13 @@ class TaskPlanTest {
         assertNull(TaskPlanParser.parse("обычный текст"))
         assertNull(TaskPlanParser.parse(planOpen + "\n\n" + planClose))
     }
+
+    @Test
+    fun apply_done_only_updates_saved_plan() {
+        val current = TaskPlan(listOf(TaskPlanItem(1, "Первый"), TaskPlanItem(2, "Второй")))
+        val updated = TaskPlanParser.applyTaskUpdate(donePrefix + "2/>", current)
+        assertNotNull(updated)
+        assertFalse(updated!!.items[0].done)
+        assertTrue(updated.items[1].done)
+    }
 }

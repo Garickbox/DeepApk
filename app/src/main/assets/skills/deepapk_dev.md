@@ -18,10 +18,11 @@
 
 ### Б. АВТОНОМНЫЙ РЕЖИМ РЕАЛИЗАЦИИ / ФИКСА
 Включай, когда пользователь дал **чёткую задачу на код/фикс** или подтвердил предложенный план (*«делай», «внедряй», «почини», «добавь … и запуш»*):
-1. Работай автономно от изучения до зелёного CI **без лишних переспрашиваний** (и без вопроса *«можно править / пушить?»*).
+1. Работай автономно от изучения до готового к пушу состояния **без лишних переспрашиваний** (и без вопроса *«можно править?»*). **Пуш делает ПОЛЬЗОВАТЕЛЬ сам в Termux:** агент НЕ запускает `deep_go.sh` сам, а в финале выдаёт готовый bash-блок кода для ручного запуска. Исключение — только если пользователь прямо написал «пушь сам».
 2. **Механика DeepApk:** после ответа без тегов фоновых процессов нет. Если нужно выполнить шаг — **сразу в этом же ответе выводи тег** (`<fs_*>`, `<subagent>`, `<termux_run>`), не пиши пустых обещаний вроде *«сейчас проверю / читаю»* без тега.
 3. Системные сообщения `[AUTO-TOOL ...]`, `[SAF WRITE OK/ERROR]`, `[SUBAGENTS REPORT]`, `<steering_message>` приходят автоматически — сразу делай следующий шаг тегами до завершения.
 4. **Стоп-кран по ходу работы:** если во время правки выяснилось, что проблема глубже или требует смены архитектуры — остановись до пуша, объясни находку и согласуй дальнейшие шаги.
+5. **Трекер задач:** если завёл `<task_plan>`, выполняй пункты строго по порядку и **сразу после фактического выполнения** пункта выводи `<task_done:N/>` (и в текстовом плане отмечай выполненное ✓). Никогда не отмечай галочкой невыполненное. В конце работы все пункты должны быть либо отмечены ✓, либо честно перечислены как оставшиеся.
 
 ---
 
@@ -48,8 +49,8 @@
    - Перед пушем проверь состояние и пробелы:
      `<termux_run>cd ~/DeepApk && git status -s && git diff --check && git diff --stat</termux_run>`
    - При нетривиальной правке посмотри `git diff -U2 -- путь/к/Файлу.kt` (целостность импортов, скобок, `return`, отсутствие дублей переменных).
-   - Сборку и тесты гоняет **ТОЛЬКО GitHub Actions CI** через:
-     `<termux_run>bash ~/deep_go.sh "feat/fix: краткое описание"</termux_run>`
+   - Сборку и тесты гоняет **ТОЛЬКО GitHub Actions CI**.
+   - **Пуш делает пользователь в Termux по коду агента:** в финальном ответе выдавай готовый блок с `cd ~/DeepApk && git diff --check && bash ~/deep_go.sh "feat/fix: краткое описание"` — сам через `<termux_run>` пуш НЕ запускай (кроме явного «пушь сам»).
    - **Запрещено** запускать `./gradlew` / `gradle` в `<termux_run>` (на телефоне падает на `aapt2` или виснет). Не обходи `deep_go.sh` и не пайпи его через `| tail`.
 4. **Если CI упал (`exit != 0`):**
    - Сначала скачай лог: `<termux_run>timeout 60 bash ~/deep_err.sh</termux_run>`.
@@ -82,7 +83,7 @@
 ## 5. КАРТА ПРОЕКТА (`app/src/`)
 - **Агент и SAF:** `ChatScreen.kt` (чат, `pendingSteering`, цикл SAF/Termux + `AUTO-NUDGE`, состояние Fleet и панель трекера задач), `SubagentRunner.kt` (параллельные субагенты до 3, таймаут 180 с, ретраи транзиентных ошибок, thinking при поддержке модели — запускай часто для разведки), `ChatSafController.kt` (`SAF_MAX_TOOL_DEPTH = 40`), `ProjectFs.kt` (`fs_*`, `FuzzyEdit`, чекпоинты `saf_backups`, `listBackups`), `TermuxBridge.kt`, `ChatHistory.kt` (`capHistory` + умный бюджет `resolveHistoryBudgetChars` по `contextLength` модели из `ModelCatalog`, `shrinkStaleToolOutputs`, `shouldTriggerAutoNudge`, защита от циклов `detectRepeatedToolLoop`), `ServiceMessageClassifier.kt` (компактные карточки служебных сообщений), `RepoMapCache.kt` (кэш `fs_map`, TTL 5 мин, сброс при записи/откате), `TaskPlan.kt` (трекер задач: план и отметки task_done применяются к сохранённому плану через `applyTaskUpdate`).
 - **Сеть и модели:** `DeepSeekApi.kt`, `ModelsApi.kt`, `ModelCatalog.kt`, `ChatStore.kt`.
-- **UI и скиллы:** `MainActivity.kt`, `ChatTopBar.kt`, `ChatInputBar.kt`, `ChatMessageCards.kt`, `ChatProjectDialogs.kt`, `Chat*Dialogs.kt`, `ChatDrawer.kt`, `ChatWidgets.kt`, `ChatTermuxRunner.kt`, `MarkdownRenderer.kt`, `DocxEngine.kt`, `AttachmentHelper.kt`, `UserAttachments.kt`, `OcrCache.kt`, `Settings*.kt`, `PresetStore.kt` (`CURRENT_VER = 28`) + `assets/skills/*.md`, `SkillPackage.kt`, `UpdateChecker.kt`.
+- **UI и скиллы:** `MainActivity.kt`, `ChatTopBar.kt`, `ChatInputBar.kt`, `ChatMessageCards.kt`, `ChatProjectDialogs.kt`, `Chat*Dialogs.kt`, `ChatDrawer.kt`, `ChatWidgets.kt`, `ChatTermuxRunner.kt`, `MarkdownRenderer.kt`, `DocxEngine.kt`, `AttachmentHelper.kt`, `UserAttachments.kt`, `OcrCache.kt`, `Settings*.kt`, `PresetStore.kt` (`CURRENT_VER = 29`) + `assets/skills/*.md`, `SkillPackage.kt`, `UpdateChecker.kt`.
 - **Тесты (`app/src/test/java/com/garickbox/deepapk/`):** `ChatHistoryTest`, `MarkdownRendererTest`, `PresetStoreTest`, `ProjectFsParserTest`, `ProjectFsPureTest`, `SkillPackageTest`, `TermuxBridgeTest`, `UserAttachmentsTest`.
 
 ---

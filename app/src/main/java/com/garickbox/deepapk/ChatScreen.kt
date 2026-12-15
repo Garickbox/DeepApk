@@ -400,10 +400,10 @@ fun ChatScreen(
             messages.dropLast(1)
         }
         val ctxLimitChars = ModelCatalog.resolveCaps(settings.provider, settings.activeModelLabel()).contextLength
-            .takeIf { it > 0L }?.let { (it * 3L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() }
+            .takeIf { it > 0L }?.let { (it * 2L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() }
         val sysCharsApprox = settings.systemPrompt.length + 20_000
         val historyBudget = resolveHistoryBudgetChars(ctxLimitChars, sysCharsApprox)
-        val historySlice = capHistory(shrinkStaleToolOutputs(rawHistory), historyBudget)
+        var historySlice = capHistory(shrinkStaleToolOutputs(rawHistory), historyBudget)
         if (continueTargetIdx != null) {
             messages[targetIdx] = messages[targetIdx].copy(truncated = false)
         }
@@ -446,9 +446,15 @@ fun ChatScreen(
             }
             val combinedExtra = listOf(extraGlobal, fsAdd).filter { it.isNotBlank() }.joinToString("\n\n")
             val effectiveSettings = settings.copy(systemPrompt = activePreset.buildSystemPrompt(combinedExtra))
+            val realCtxChars = ModelCatalog.resolveCaps(settings.provider, settings.activeModelLabel()).contextLength
+                .takeIf { it > 0L }?.let { (it * 2L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() }
+            historySlice = capHistory(
+                shrinkStaleToolOutputs(rawHistory),
+                resolveHistoryBudgetChars(realCtxChars, effectiveSettings.systemPrompt.length)
+            )
             fleetContext = FleetContextSnapshot(
                 systemChars = effectiveSettings.systemPrompt.length,
-                historyChars = historySlice.sumOf { it.content.length + it.reasoning.length },
+                historyChars = historySlice.sumOf { it.content.length },
                 attachmentsChars = historySlice.sumOf { m -> m.images.sumOf { img -> img.toString().length } },
                 usage = fleetContext?.usage.orEmpty()
             )
@@ -557,9 +563,12 @@ fun ChatScreen(
                             withContext(Dispatchers.IO) { DocxEngine.saveHtmlSilently(ctx, t, h) }
                         }
                     }
-                    TaskPlanParser.applyTaskUpdate(last.content, activeTaskPlan)?.let { parsedPlan ->
-                        activeTaskPlan = parsedPlan
-                        TaskPlanStore.save(ctx, activeSessionId, parsedPlan)
+                    val updatedPlan = TaskPlanParser.applyTaskUpdate(last.content, activeTaskPlan)
+                    if (updatedPlan != null) {
+                        activeTaskPlan = updatedPlan
+                        TaskPlanStore.save(ctx, activeSessionId, updatedPlan)
+                    }
+                    if (TaskPlanParser.hasTags(last.content)) {
                         val cleanedPlan = TaskPlanParser.stripTags(messages.getOrNull(targetIdx)?.content ?: last.content)
                         messages[targetIdx] = messages[targetIdx].copy(
                             content = cleanedPlan.ifBlank { "— план задач обновлён" }
