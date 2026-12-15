@@ -33,6 +33,7 @@
 - `<fs_grep pattern="ИСКОМОЕ" path="app/src"/>`
 - `<fs_read path="app/src/main/java/com/garickbox/deepapk/ChatScreen.kt" start="1" end="180"/>`
 - `<fs_patch path="..."><old>...</old><new>...</new></fs_patch>` / `<fs_write path="...">...</fs_write>`
+- `<subagent name="scout" role="scout">ЗАДАЧА</subagent>` — до 3 параллельных read-only субагентов (с SAF-чтением до 4 ходов).
 - `<termux_run>КОМАНДА</termux_run>` — **СТРОГО парный тег**, без `cmd="..."`, без бэктиков (до 2 команд, <= 4000 симв., `stallTimeoutSec = 120`).
 
 ## 3. ГРАБЛИ KOTLIN / COMPOSE / ТЕСТОВ (ПРОВЕРЯЙ ДО ПУША!)
@@ -44,9 +45,9 @@
 - **Прочее:** `BasicTextField` -> `decorationBox = { inner -> ... }`; без 8-значных `\uXXXXXXXX`; в `DocxEngine.kt` абзацы строго `left`; `rish -c "..."` с `</dev/null`; не `pkill -f` на себя; при правке `skills/*.md` **всегда +1 к `CURRENT_VER` в `PresetStore.kt`**.
 
 ## 4. КОМПАКТНАЯ КАРТА ПРОЕКТА (`app/src/`)
-- **Агент и SAF:** `ChatScreen.kt` (чат, `pendingSteering`, цикл SAF/Termux + `AUTO-NUDGE`), `ChatSafController.kt` (`SAF_MAX_TOOL_DEPTH = 40`), `ProjectFs.kt` (`fs_tree/map/grep/read/patch/write`, `FuzzyEdit`, чекпоинты `saf_backups` + `rollbackBackup`/`latestBackupId`), `TermuxBridge.kt`, `ChatHistory.kt` (`capHistory`, `shrinkStaleToolOutputs`).
+- **Агент и SAF:** `ChatScreen.kt` (чат, `pendingSteering`, цикл SAF/Termux + `AUTO-NUDGE`), `SubagentRunner.kt` (параллельные субагенты `<subagent>`), `ChatSafController.kt` (`SAF_MAX_TOOL_DEPTH = 40`), `ProjectFs.kt` (`fs_tree/map/grep/read/patch/write`, `FuzzyEdit`, чекпоинты `saf_backups` + `rollbackBackup`/`latestBackupId`), `TermuxBridge.kt`, `ChatHistory.kt` (`capHistory`, `shrinkStaleToolOutputs`).
 - **Сеть и модели:** `DeepSeekApi.kt`, `ModelsApi.kt`, `ModelCatalog.kt`, `ChatStore.kt`.
-- **UI и настройки:** `MainActivity.kt`, `ChatTopBar.kt`, `ChatInputBar.kt`, `ChatMessageCards.kt`, `ChatProjectDialogs.kt`, `Chat*Dialogs.kt`, `ChatDrawer.kt`, `ChatWidgets.kt`, `ChatTermuxRunner.kt`, `MarkdownRenderer.kt`, `DocxEngine.kt`, `AttachmentHelper.kt`, `UserAttachments.kt`, `OcrCache.kt`, `Settings*.kt`, `PresetStore.kt` (`CURRENT_VER = 25`) + `assets/skills/*.md`, `SkillPackage.kt`, `UpdateChecker.kt`.
+- **UI и настройки:** `MainActivity.kt`, `ChatTopBar.kt`, `ChatInputBar.kt`, `ChatMessageCards.kt`, `ChatProjectDialogs.kt`, `Chat*Dialogs.kt`, `ChatDrawer.kt`, `ChatWidgets.kt`, `ChatTermuxRunner.kt`, `MarkdownRenderer.kt`, `DocxEngine.kt`, `AttachmentHelper.kt`, `UserAttachments.kt`, `OcrCache.kt`, `Settings*.kt`, `PresetStore.kt` (`CURRENT_VER = 26`) + `assets/skills/*.md`, `SkillPackage.kt`, `UpdateChecker.kt`.
 - **Тесты (`app/src/test/java/com/garickbox/deepapk/`):** `ChatHistoryTest`, `MarkdownRendererTest`, `PresetStoreTest`, `ProjectFsParserTest`, `ProjectFsPureTest`, `SkillPackageTest`, `TermuxBridgeTest`, `UserAttachmentsTest`.
 
 ## 5. САМООБУЧЕНИЕ

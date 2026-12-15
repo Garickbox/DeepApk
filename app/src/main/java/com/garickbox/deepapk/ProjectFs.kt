@@ -112,6 +112,7 @@ object ProjectFs {
             "- <fs_read path=\"РЕАЛЬНЫЙ_ФАЙЛ\" start=\"1\" end=\"180\"/>\n" +
             "Правка в SAF применяется МГНОВЕННО (без кнопки ОК), а статус вернётся тебе в следующий ход:\n" +
             "<fs_patch path=\"РЕАЛЬНЫЙ_ФАЙЛ\"><old>ТОЧНЫЙ_ФРАГМЕНТ</old><new>НОВЫЙ_КОД</new></fs_patch> или <fs_write path=\"РЕАЛЬНЫЙ_ФАЙЛ\">КОД</fs_write>.\n" +
+            "🤖 СУБАГЕНТЫ (до 3 параллельно, read-only SAF): <subagent name=\"scout\" role=\"scout\">ЗАДАЧА</subagent>.\n" +
             "📚 КНИГИ/OCR: при вопросе про книгу/PDF сначала проверь \".ocr\" через <fs_tree path=\".ocr\"/> и <fs_grep pattern=\"СЛОВО\" path=\".ocr\"/> (внутри _name.txt и page_NNNNN.md)."
         return if (autoTermux) base + "\n" + termuxAddendum() else base
     }
@@ -514,8 +515,8 @@ object ProjectFs {
                         fileCount++
                         val raw = readRawContent(ctx, childRel) ?: continue
                         val symbols = mutableListOf<String>()
-                        raw.lineSequence().take(300).forEachIndexed { idx, line ->
-                            if (symbols.size >= 10) return@forEachIndexed
+                        raw.lineSequence().take(1600).forEachIndexed { idx, line ->
+                            if (symbols.size >= 14) return@forEachIndexed
                             val trimmed = line.trim()
                             if (symRe.containsMatchIn(trimmed)) {
                                 symbols.add("  L${idx + 1}: ${trimmed.take(85)}")
@@ -859,21 +860,26 @@ fun stripTermuxTags(input: String): String =
 data class SubagentTask(val name: String, val role: String, val task: String)
 
 fun extractSubagentTasks(rawText: String): List<SubagentTask> {
+    if (!rawText.contains("<subagent", ignoreCase = true) && !rawText.contains("DSML")) return emptyList()
     val text = normalizeDsml(rawText)
+    if (!text.contains("<subagent", ignoreCase = true)) return emptyList()
     val out = mutableListOf<Pair<Int, SubagentTask>>()
+    val pairedRanges = mutableListOf<IntRange>()
 
-    Regex("""<subagent([^>]*)>([\s\S]*?)</subagent>""", RegexOption.IGNORE_CASE)
+    Regex("""<subagent((?:\s+(?:[^>"'/]|"[^"]*"|'[^']*')*)?)\s*>([\s\S]*?)</subagent>""", RegexOption.IGNORE_CASE)
         .findAll(text).forEach { m ->
-            val attrs = parseAttrs(m.groupValues[1])
+            pairedRanges.add(m.range)
+            val attrs = ProjectFs.parseAttrs(m.groupValues[1])
             val name = attrs["name"].orEmpty().trim().ifBlank { "sub" }
             val role = attrs["role"].orEmpty().trim().ifBlank { "scout" }
             val task = m.groupValues[2].trim()
             if (task.isNotBlank()) out.add(m.range.first to SubagentTask(name, role, task))
         }
 
-    Regex("""<subagent([^>]*)/>""", RegexOption.IGNORE_CASE)
+    Regex("""<subagent((?:\s+(?:[^>"'/]|"[^"]*"|'[^']*')*)?)\s*/>""", RegexOption.IGNORE_CASE)
         .findAll(text).forEach { m ->
-            val attrs = parseAttrs(m.groupValues[1])
+            if (pairedRanges.any { it.contains(m.range.first) }) return@forEach
+            val attrs = ProjectFs.parseAttrs(m.groupValues[1])
             val name = attrs["name"].orEmpty().trim().ifBlank { "sub" }
             val role = attrs["role"].orEmpty().trim().ifBlank { "scout" }
             val task = attrs["task"].orEmpty().trim()
@@ -885,7 +891,7 @@ fun extractSubagentTasks(rawText: String): List<SubagentTask> {
 
 fun stripSubagentTags(rawText: String, summary: String): String {
     var cleaned = normalizeDsml(rawText)
-        .replace(Regex("""<subagent[^>]*?(?:/>|>[\s\S]*?</subagent>)""", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("""<subagent(?:\s+(?:[^>"'/]|"[^"]*"|'[^']*')*)?\s*(?:/>|>[\s\S]*?</subagent>)""", RegexOption.IGNORE_CASE), "")
         .replace(Regex("""\n{3,}"""), "\n\n")
         .trim()
     if (cleaned.isBlank() && summary.isNotBlank()) cleaned = "— субагенты: $summary"

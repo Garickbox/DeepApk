@@ -604,7 +604,6 @@ fun ChatScreen(
                         }
                     }
                     val subagentTasks = if (canContinueTool) SubagentRunner.extractSubagentTasks(last.content) else emptyList()
-                    val termuxCmds = if (canContinueTool) extractTermuxCmds(last.content).take(2) else emptyList()
                     if (subagentTasks.isNotEmpty()) {
                         if (writeFailed) {
                             feedbackParts.add("[SUBAGENTS SKIPPED] Патч SAF не применился — субагенты не запущены.")
@@ -689,7 +688,7 @@ fun ChatScreen(
                     val lastMsg = messages.getOrNull(targetIdx)?.content ?: ""
                     val looksLikePromise = listOf("читаю", "проверяю", "запускаю", "крутятся", "жду", "сейчас исправлю", "продолжаю", "далее").any { lastMsg.lowercase().contains(it) }
                     val endsWithColon = lastMsg.trim().endsWith(":")
-                    val hasTags = lastMsg.contains("<fs_") || lastMsg.contains("<termux_run")
+                    val hasTags = lastMsg.contains("<fs_") || lastMsg.contains("<termux_run") || lastMsg.contains("<subagent")
                     if ((looksLikePromise || endsWithColon) && !hasTags && lastMsg.isNotBlank() && error.isBlank()) {
                         val nudgeMsg = "[AUTO-NUDGE ${nudgeCount + 1}/2] Ты описал действие текстом, но не вывел ни одного тега (<fs_read>, <fs_patch>, <termux_run>). В DeepApk ничего не выполняется в фоне само по себе. Либо прямо сейчас выведи нужный тег, либо честно напиши финальный итог без обещаний «читаю/жду»."
                         messages.add(Message(role = "user", content = nudgeMsg))
@@ -975,7 +974,7 @@ fun ChatScreen(
                                         add(ChatFeedItem.UserBubble(i, msg))
                                     } else {
                                         if (msg.reasoning.isNotBlank()) add(ChatFeedItem.AssistantReasoning(i, msg))
-                                        val stripped = stripTermuxTags(stripDocReportForMarkdown(msg.content))
+                                        val stripped = stripSubagentTags(stripTermuxTags(stripDocReportForMarkdown(msg.content)), "")
                                         val docRep = extractDocReport(msg.content)
                                         if (msg.content.isBlank() && streaming && i == messages.size - 1) {
                                             add(ChatFeedItem.AssistantPending(i, msg))

@@ -253,4 +253,26 @@ class ProjectFsParserTest {
         val out = ProjectFs.stripReadTags("\u003Cfs_map/>\u003Cfs_map path=\"a\"/>", "map")
         assertEquals("— прочитано: map", out)
     }
+
+    // ==================== subagent ====================
+
+    @Test
+    fun subagent_paired_and_self_closing_parsed() {
+        val t = "\u003Csubagent name=\"s1\" role=\"scout\" task=\"find api\"/> text \u003Csubagent name=\"s2\" role=\"reviewer\">check ChatScreen\u003C/subagent>"
+        val tasks = SubagentRunner.extractSubagentTasks(t)
+        assertEquals(2, tasks.size)
+        assertEquals("s1", tasks[0].name)
+        assertEquals("scout", tasks[0].role)
+        assertEquals("find api", tasks[0].task)
+        assertEquals("s2", tasks[1].name)
+        assertEquals("reviewer", tasks[1].role)
+        assertEquals("check ChatScreen", tasks[1].task)
+    }
+
+    @Test
+    fun subagent_stripped_cleanly() {
+        val t = "Готов.\n\u003Csubagent name=\"a\" role=\"scout\">inspect\u003C/subagent>"
+        assertEquals("Готов.", SubagentRunner.stripSubagentTags(t, "ok"))
+        assertEquals("— субагенты: ok", SubagentRunner.stripSubagentTags("\u003Csubagent name=\"a\" task=\"x\"/>", "ok"))
+    }
 }
