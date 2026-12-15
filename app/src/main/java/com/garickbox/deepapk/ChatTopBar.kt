@@ -63,7 +63,10 @@ internal fun ChatTopBar(
     onSelectProvider: (String) -> Unit,
     onSelectModel: (String) -> Unit = {},
     onOpenSettings: () -> Unit,
-    onNewChat: () -> Unit
+    onNewChat: () -> Unit,
+    fleetActive: Int = 0,
+    fleetTotal: Int = 0,
+    onFleetClick: () -> Unit = {}
 ) {
     val barIconColor = MaterialTheme.colorScheme.onBackground
     Row(
@@ -148,6 +151,23 @@ internal fun ChatTopBar(
                         fontSize = 11.5.sp,
                         fontWeight = if (safOn) FontWeight.SemiBold else FontWeight.Medium,
                         color = if (safOn) DeepSeekBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .clickable { onFleetClick() }
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (fleetActive > 0) "🤖 $fleetActive/${fleetTotal.coerceAtLeast(fleetActive)}" else "🤖",
+                        fontSize = 11.5.sp,
+                        fontWeight = if (fleetActive > 0) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (fleetActive > 0) DeepSeekBlue else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

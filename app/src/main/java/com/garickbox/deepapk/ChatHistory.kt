@@ -96,3 +96,55 @@ internal fun shouldTriggerAutoNudge(
     }
     return looksStalled || shortStub
 }
+
+/**
+ * Умный бюджет истории под размер контекста модели (в символах).
+ * Резервируем ответ (~32K симв.) и запас 10% контекста; пол — 32K, потолок — 1M.
+ * При неизвестном контексте возвращаем прежний MAX_HISTORY_CHARS (поведение без изменений).
+ */
+internal fun resolveHistoryBudgetChars(contextLimitChars: Int?, systemChars: Int): Int {
+    val ctx = contextLimitChars?.takeIf { it > 0 } ?: return MAX_HISTORY_CHARS
+    val outputReserve = 32_768
+    val safety = ctx / 10
+    val budget = ctx - systemChars.coerceAtLeast(0) - outputReserve - safety
+    return budget.coerceIn(32_000, 1_000_000)
+}
+
+/** Сигнатура tool-вызова для защиты от циклов: тип тега + начало сниппета (путь/команда). */
+internal fun toolCallSignature(content: String): String? {
+    val markers = listOf("<fs_read", "<fs_grep", "<fs_tree", "<fs_map", "<fs_patch", "<fs_write", "<termux_run", "<subagent")
+    var best = -1
+    var bestMarker = ""
+    for (m in markers) {
+        val idx = content.indexOf(m, ignoreCase = true)
+        if (idx >= 0 && (best < 0 || idx < best)) {
+            best = idx
+            bestMarker = m
+        }
+    }
+    if (best < 0) return null
+    val end = minOf(content.length, best + 220)
+    val snippet = content.substring(best, end).replace(Regex("""\s+"""), " ").trim()
+    return bestMarker.lowercase() + "|" + snippet
+}
+
+/**
+ * Защита от циклов агента: один и тот же tool-вызов 3 раза подряд в последних
+ * [window] assistant-сообщениях (или 4 раза суммарно) — модель зациклилась.
+ * Возвращает сигнатуру повтора или null.
+ */
+internal fun detectRepeatedToolLoop(msgs: List<Message>, window: Int = 6, threshold: Int = 3): String? {
+    val sigs = msgs.filter { it.role == "assistant" }.takeLast(window).mapNotNull { toolCallSignature(it.content) }
+    if (sigs.isEmpty()) return null
+    var run = 1
+    var prev: String? = null
+    for (s in sigs) {
+        if (s == prev) run++ else {
+            run = 1
+            prev = s
+        }
+        if (run >= threshold) return s
+    }
+    val frequent = sigs.groupingBy { it }.eachCount().entries.firstOrNull { it.value >= threshold + 1 }
+    return frequent?.key
+}

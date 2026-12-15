@@ -1,0 +1,126 @@
+package com.garickbox.deepapk
+
+internal enum class FleetWorkerStatus {
+    RUNNING,
+    DONE,
+    ERROR,
+    TIMEOUT,
+    CANCELLED
+}
+
+internal data class FleetWorkerState(
+    val id: Long,
+    val name: String,
+    val role: String,
+    val task: String,
+    val status: FleetWorkerStatus = FleetWorkerStatus.RUNNING,
+    val startedAt: Long,
+    val finishedAt: Long? = null,
+    val currentStep: String = "",
+    val safSteps: Int = 0,
+    val attempts: Int = 0,
+    val model: String = "",
+    val report: String = "",
+    val error: String? = null
+)
+
+internal data class FleetContextSnapshot(
+    val systemChars: Int,
+    val historyChars: Int,
+    val attachmentsChars: Int,
+    val usage: String = ""
+) {
+    val totalChars: Int get() = systemChars + historyChars + attachmentsChars
+    val estimatedTokens: Int get() = totalChars / 4
+}
+
+internal object AgentFleet {
+    const val MAX_WORKERS = 20
+
+    fun started(
+        id: Long,
+        name: String,
+        role: String,
+        task: String,
+        now: Long,
+        model: String = ""
+    ): FleetWorkerState = FleetWorkerState(
+        id = id,
+        name = name,
+        role = role,
+        task = task,
+        startedAt = now,
+        currentStep = "запуск",
+        model = model
+    )
+
+    fun finished(
+        w: FleetWorkerState,
+        status: FleetWorkerStatus,
+        report: String,
+        error: String? = null,
+        model: String? = w.model,
+        attempts: Int = w.attempts,
+        safSteps: Int = w.safSteps,
+        now: Long
+    ): FleetWorkerState = w.copy(
+        status = status,
+        finishedAt = now,
+        report = report,
+        error = error,
+        model = model ?: w.model,
+        attempts = attempts,
+        safSteps = safSteps,
+        currentStep = ""
+    )
+
+    fun durationMs(w: FleetWorkerState, now: Long): Long =
+        ((w.finishedAt ?: now) - w.startedAt).coerceAtLeast(0L)
+
+    fun formatDuration(ms: Long): String {
+        val v = ms.coerceAtLeast(0L)
+        return when {
+            v < 1_000L -> "$v мс"
+            v < 60_000L -> "${v / 1_000L} с"
+            else -> "${v / 60_000L} мин ${(v % 60_000L) / 1_000L} с"
+        }
+    }
+
+    fun upsert(
+        list: List<FleetWorkerState>,
+        worker: FleetWorkerState,
+        max: Int = MAX_WORKERS
+    ): List<FleetWorkerState> {
+        val idx = list.indexOfFirst { it.id == worker.id }
+        val next = if (idx >= 0) {
+            list.toMutableList().also { it[idx] = worker }
+        } else {
+            list + worker
+        }
+        return if (next.size > max) next.drop(next.size - max) else next
+    }
+
+    fun activeCount(list: List<FleetWorkerState>): Int =
+        list.count { it.status == FleetWorkerStatus.RUNNING }
+
+    fun statusLabel(status: FleetWorkerStatus): String = when (status) {
+        FleetWorkerStatus.RUNNING -> "работает"
+        FleetWorkerStatus.DONE -> "готово"
+        FleetWorkerStatus.ERROR -> "ошибка"
+        FleetWorkerStatus.TIMEOUT -> "таймаут"
+        FleetWorkerStatus.CANCELLED -> "отменено"
+    }
+
+    fun cachePercent(usage: String): Int? {
+        val m = Regex("""⚡(\d+)%""").find(usage) ?: return null
+        return m.groupValues[1].toIntOrNull()
+    }
+
+    fun buildReportText(workers: List<FleetWorkerState>): String {
+        val done = workers.filter { it.report.isNotBlank() }
+        if (done.isEmpty()) return "[SUBAGENTS REPORT]"
+        return "[SUBAGENTS REPORT]\n" + done.joinToString("\n\n") { w ->
+            "### ${w.name} (role=${w.role})\n${w.report}"
+        }
+    }
+}
