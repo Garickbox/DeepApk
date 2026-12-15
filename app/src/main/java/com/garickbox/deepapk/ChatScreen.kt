@@ -211,13 +211,6 @@ fun ChatScreen(
         ChatStore.saveFleetWorkers(ctx, fleetWorkers)
     }
 
-    LaunchedEffect(Unit) {
-        AutomationScheduler.scheduleAll(ctx)
-        val lastMsg = messages.lastOrNull()
-        if (lastMsg != null && lastMsg.role == "user" && AutomationPolicy.isAutomationMessage(lastMsg.content) && settings.hasKey()) {
-            startStream(scrollAnchorIdx = messages.lastIndex)
-        }
-    }
     var doctorChecks by remember { mutableStateOf<List<DoctorCheck>>(emptyList()) }
     var showDocxSetupDialog by remember { mutableStateOf(false) }
     var activeTaskPlan by remember(activeSessionId) { mutableStateOf<TaskPlan?>(TaskPlanStore.load(ctx, activeSessionId)) }
@@ -1011,6 +1004,14 @@ fun ChatScreen(
     }
 
     /** P6: одноходой запрос /btw — web search выключен, thinking как у основной модели, инструменты не исполняются. Объявлена ДО sendCurrentInput: Kotlin 1.9 не разрешает forward-reference локальных функций. */
+    LaunchedEffect(Unit) {
+        AutomationScheduler.scheduleAll(ctx)
+        val lastMsg = messages.lastOrNull()
+        if (lastMsg != null && lastMsg.role == "user" && AutomationPolicy.isAutomationMessage(lastMsg.content) && settings.hasKey()) {
+            startStream(scrollAnchorIdx = messages.lastIndex)
+        }
+    }
+
     fun runSideQuestion(question: String) {
         val shortContext = messages.filter { (it.role == "user" || it.role == "assistant") && it.content.isNotBlank() }.takeLast(6)
         val sideSettings = settings.copy(webSearchEnabled = false)
