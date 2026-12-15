@@ -58,7 +58,7 @@ internal object StreamPrep {
         if (!ContextHygiene.needsCompaction(baseChars, historyBudget)) return null
         val tailBudget = (historyBudget * 55 / 100).coerceAtLeast(1)
         val tail = ContextHygiene.retainedTail(baseHistory, tailBudget)
-        val olderAll = baseHistory.drop(baseHistory.size - tail.size)
+        val olderAll = baseHistory.take(baseHistory.size - tail.size)
         val older = if (olderAll.firstOrNull()?.content?.startsWith(ContextHygiene.COMPACTION_PREFIX) == true) olderAll.drop(1) else olderAll
         val transcript = ContextHygiene.buildCompactionTranscript(
             (if (compactionSummary.isNotBlank()) listOf(Message(role = "user", content = compactionSummary)) else emptyList()) + older
