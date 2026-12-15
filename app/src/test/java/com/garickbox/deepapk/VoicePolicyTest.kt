@@ -37,7 +37,8 @@ class VoicePolicyTest {
     fun chunks_short_text_single() {
         assertEquals(listOf("Короткий ответ."), VoicePolicy.speakChunks("Короткий ответ."))
         assertTrue(VoicePolicy.speakChunks("").isEmpty())
-        assertTrue(VoicePolicy.speakChunks("```kotlin\nonly code\n```").isEmpty())
+        // Только код-блок → произносится плейсхолдер "код"
+        assertEquals(listOf("код"), VoicePolicy.speakChunks("```kotlin\nonly code\n```"))
     }
 
     @Test
