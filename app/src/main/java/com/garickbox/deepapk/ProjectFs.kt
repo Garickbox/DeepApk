@@ -753,19 +753,29 @@ object ProjectFs {
         }
     }
 
-    fun latestBackupId(ctx: Context): Pair<String, String>? {
+    data class CheckpointInfo(val id: String, val timestamp: Long, val files: List<Pair<String, Boolean>>)
+
+    fun listBackups(ctx: Context): List<CheckpointInfo> {
         val backupRoot = File(ctx.filesDir, "saf_backups")
-        if (!backupRoot.exists()) return null
+        if (!backupRoot.exists()) return emptyList()
         val dirs = backupRoot.listFiles()?.filter { it.isDirectory }?.sortedByDescending { it.lastModified() }
-        val latest = dirs?.firstOrNull() ?: return null
-        val manifestFile = File(latest, "manifest.json")
-        if (!manifestFile.exists()) return null
-        val manifest = JSONArray(manifestFile.readText())
-        val items = (0 until manifest.length()).map { i ->
-            val obj = manifest.getJSONObject(i)
-            obj.getString("path") to obj.getBoolean("existed")
+            ?: return emptyList()
+        return dirs.mapNotNull { dir ->
+            val manifestFile = File(dir, "manifest.json")
+            if (!manifestFile.exists()) return@mapNotNull null
+            val manifest = try { JSONArray(manifestFile.readText()) } catch (_: Throwable) { return@mapNotNull null }
+            val files = (0 until manifest.length()).mapNotNull { i ->
+                val obj = manifest.optJSONObject(i) ?: return@mapNotNull null
+                val path = obj.optString("path")
+                if (path.isBlank()) null else path to obj.optBoolean("existed", true)
+            }
+            CheckpointInfo(dir.name, dir.lastModified(), files)
         }
-        return latest.name to formatBackupSummary(items)
+    }
+
+    fun latestBackupId(ctx: Context): Pair<String, String>? {
+        val latest = listBackups(ctx).firstOrNull() ?: return null
+        return latest.id to formatBackupSummary(latest.files)
     }
 
 }
