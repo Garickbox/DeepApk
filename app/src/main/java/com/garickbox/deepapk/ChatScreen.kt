@@ -12,6 +12,7 @@ import android.view.MenuItem
 import android.view.ViewGroup
 import android.widget.ScrollView
 import android.widget.TextView
+import android.os.Build
 import android.widget.Toast
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
@@ -190,10 +191,19 @@ fun ChatScreen(
     var rolledBackIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var rollbackBusyId by remember { mutableStateOf<String?>(null) }
     var showOnboarding by remember { mutableStateOf(false) }
+    val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     LaunchedEffect(Unit) {
         if (OnboardingPolicy.needsOnboarding(settings) && !SettingsStore.onboardingDone(ctx)) {
             showOnboarding = true
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
@@ -1102,6 +1112,7 @@ fun ChatScreen(
                             statusLine = if (exitCode == 0) "✅ Готово · ${dur}с" else "⚠️ exit=$exitCode · ${dur}с",
                             jobHandle = null
                         )
+                        CompletionNotifier.notifyTermux(ctx, dur * 1000L, exitCode)
                     }
                 }
             )

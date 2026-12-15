@@ -96,6 +96,7 @@ object SubagentRunner {
                     withContext(Dispatchers.Main) {
                         onWorker(finished)
                         onStatus("🤖 Субагенты ($done/${tasks.size})…")
+                        CompletionNotifier.notifyAgent(ctx, finished)
                     }
                     "### [${idx + 1}] ${task.name} (role=${task.role})\n${finished.report}"
                   }

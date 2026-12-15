@@ -29,7 +29,7 @@
 
 ## Стадия 2 — движок и надёжность
 - [x] Персистентность состояния Fleet после смерти процесса (сериализация воркеров в ChatStore, миграция). Сделано: ChatStore.saveFleetWorkers/loadFleetWorkers (`fleet_workers.json`, все поля FleetWorkerState; миграции старых установок не требуется — нет файла = пустой список), ChatScreen восстанавливает состояние при старте и автосохраняет при каждом изменении fleetWorkers; `AgentFleet.restoreAfterProcessDeath` честно помечает бывших RUNNING как ERROR («Процесс был завершён»), тесты FleetPersistenceTest.
-- [ ] Уведомление о завершении длинных Termux/агентских прогонов (POST_NOTIFICATIONS уже есть).
+- [x] Уведомление о завершении длинных Termux/агентских прогонов (POST_NOTIFICATIONS уже есть). Сделано: `CompletionNotifyPolicy` (порог 30 с; агент — DONE/ERROR/TIMEOUT, не RUNNING/CANCELLED; Termux — только с exit-кодом) + `CompletionNotifier` (канал deepapk_completion, паттерн DocxEngine, тап открывает приложение; без выданного POST_NOTIFICATIONS молча пропускает, а ChatScreen запрашивает разрешение один раз при старте). Хуки: SubagentRunner на finished-воркере, ChatScreen в onDone Termux-раннера (TermuxBridge/контракт не тронуты), тесты CompletionNotifyPolicyTest.
 - [ ] Явная очередь сообщений и steering-индикация: видно, что ждёт отправки, можно отменить/отредактировать.
 - [ ] Fallback-цепочки моделей прозрачно в UI: бейдж «fallback: X» уже пишется в usage — вынести в карточку Fleet.
 - [ ] Авто-компакция: ручная кнопка «Сжать контекст сейчас» в пульте Fleet + показ % бюджета по частям (ContextBreakdown-подобно).
