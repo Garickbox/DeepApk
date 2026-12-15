@@ -191,6 +191,7 @@ fun ChatScreen(
     var rolledBackIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var rollbackBusyId by remember { mutableStateOf<String?>(null) }
     var showOnboarding by remember { mutableStateOf(false) }
+    var memoryFacts by remember { mutableStateOf(UserMemoryStore.load(ctx)) }
     val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     LaunchedEffect(Unit) {
@@ -569,7 +570,9 @@ fun ChatScreen(
                 else -> ""
             }
             val fsAddFinal = StreamPrep.withWriteConfirmNote(fsAdd, settings.writeConfirm)
-            val combinedExtra = StreamPrep.combinedDynamicExtra(extraGlobal, fsAddFinal)
+            val memoryBlock = UserMemoryPolicy.factPromptBlock(memoryFacts)
+            val extraWithMemory = listOf(extraGlobal, memoryBlock).filter { it.isNotBlank() }.joinToString("\n\n")
+            val combinedExtra = StreamPrep.combinedDynamicExtra(extraWithMemory, fsAddFinal)
             val activeSessionForStream = sessions.firstOrNull { it.id == activeSessionId }
             val effectiveSettings = SessionModelPolicy.effectiveSettings(
                 settings.copy(systemPrompt = staticSystem),
@@ -1051,6 +1054,17 @@ fun ChatScreen(
             keyboardController?.hide()
             focusManager.clearFocus()
             if (question.isNotBlank()) runSideQuestion(question)
+            return
+        }
+        // Память фактов: «запомни …» сохраняется локально и не уходит в стрим/steering
+        val memoryFact = UserMemoryPolicy.extractFactRequest(typed)
+        if (memoryFact != null) {
+            val now = System.currentTimeMillis()
+            memoryFacts = UserMemoryStore.add(ctx, memoryFacts, MemoryFact(id = now.toString(), text = memoryFact, createdAtMs = now))
+            input = ""
+            keyboardController?.hide()
+            focusManager.clearFocus()
+            Toast.makeText(ctx, "🧠 Запомнил: ${memoryFact.take(60)}", Toast.LENGTH_SHORT).show()
             return
         }
         keyboardController?.hide()

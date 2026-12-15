@@ -69,6 +69,8 @@ fun SettingsScreen(
     var githubStatus by remember { mutableStateOf("") }
     var scheduledTasks by remember { mutableStateOf(ScheduledTasksStore.load(ctx)) }
     var showAutomationDialog by remember { mutableStateOf(false) }
+    var memoryFacts by remember { mutableStateOf(UserMemoryStore.load(ctx)) }
+    var memoryQuery by remember { mutableStateOf("") }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         termuxPermGranted = granted || TermuxBridge.hasRunPermission(ctx)
@@ -178,6 +180,7 @@ fun SettingsScreen(
                 showTermuxTest = true
             } else permLauncher.launch(TermuxBridge.PERM_RUN_COMMAND)
             "automations" -> showAutomationDialog = true
+            "memory" -> Unit
             "githubRepo" -> showGithubRepoDialog = true
             "githubToken" -> showGithubTokenDialog = true
             "githubStatus" -> refreshGithubStatus()
@@ -432,6 +435,53 @@ fun SettingsScreen(
                     value = "По таймеру",
                     onClick = { showAutomationDialog = true }
                 )
+            }
+
+            Spacer(Modifier.height(14.dp))
+            SectionLabel("Память")
+            SettingsCard(cardBg) {
+                Column(Modifier.padding(12.dp)) {
+                    OutlinedTextField(
+                        value = memoryQuery,
+                        onValueChange = { memoryQuery = it },
+                        placeholder = { Text("🔍 Поиск по памяти") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    val visibleFacts = UserMemoryPolicy.searchFacts(memoryFacts, memoryQuery)
+                    if (visibleFacts.isEmpty()) {
+                        Text(
+                            if (memoryFacts.isEmpty()) "Фактов пока нет — напишите в чате «запомни …»." else "Ничего не нашлось по поиску.",
+                            fontSize = 12.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        visibleFacts.forEachIndexed { idx, fact ->
+                            if (idx > 0) HorizontalDivider(color = dividerCol)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(fact.text, fontSize = 13.sp)
+                                    val dateStr = try {
+                                        java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date(fact.createdAtMs))
+                                    } catch (_: Exception) {
+                                        ""
+                                    }
+                                    if (dateStr.isNotBlank()) {
+                                        Text(dateStr, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                TextButton(onClick = {
+                                    memoryFacts = memoryFacts.filter { it.id != fact.id }
+                                    UserMemoryStore.save(ctx, memoryFacts)
+                                }) { Text("✕", fontSize = 13.sp) }
+                            }
+                        }
+                    }
+                }
             }
 
             Spacer(Modifier.height(14.dp))
