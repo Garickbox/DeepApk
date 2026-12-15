@@ -17,7 +17,7 @@ internal fun buildChatFeed(
             add(ChatFeedItem.UserBubble(i, msg))
         } else {
             if (msg.reasoning.isNotBlank()) add(ChatFeedItem.AssistantReasoning(i, msg))
-            val stripped = stripSubagentTags(stripTermuxTags(stripDocReportForMarkdown(msg.content)), "")
+            val stripped = WebToolsPolicy.stripWebTags(stripSubagentTags(stripTermuxTags(stripDocReportForMarkdown(msg.content)), ""), "")
             val docRep = extractDocReport(msg.content)
             if (msg.content.isBlank() && streaming && i == messages.size - 1) {
                 add(ChatFeedItem.AssistantPending(i, msg))

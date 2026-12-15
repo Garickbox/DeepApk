@@ -587,7 +587,8 @@ fun ChatScreen(
             }
             val fsAddFinal = StreamPrep.withWriteConfirmNote(fsAdd, settings.writeConfirm)
             val memoryBlock = UserMemoryPolicy.factPromptBlock(memoryFacts)
-            val extraWithMemory = listOf(extraGlobal, memoryBlock).filter { it.isNotBlank() }.joinToString("\n\n")
+            val webAddendum = "Браузерные инструменты тегами: <web_search query=\"...\"/> — поиск в вебе (DuckDuckGo); <web_read url=\"https://...\"/> — прочитать страницу. Используй только когда нужны свежие или внешние данные; не повторяй один и тот же запрос подряд."
+            val extraWithMemory = listOf(extraGlobal, memoryBlock, webAddendum).filter { it.isNotBlank() }.joinToString("\n\n")
             val combinedExtra = StreamPrep.combinedDynamicExtra(extraWithMemory, fsAddFinal)
             val activeSessionForStream = sessions.firstOrNull { it.id == activeSessionId }
             val effectiveSettings = SessionModelPolicy.effectiveSettings(
@@ -746,6 +747,7 @@ fun ChatScreen(
                 val hasOps = ProjectFs.extractWriteOps(lastContent).isNotEmpty() ||
                     ProjectFs.extractReadOps(lastContent).isNotEmpty() ||
                     extractTermuxCmds(lastContent).isNotEmpty() ||
+                    WebToolsPolicy.extractWebCalls(lastContent).isNotEmpty() ||
                     SubagentRunner.extractSubagentTasks(lastContent).isNotEmpty()
                 if (continueTargetIdx == null && last != null && last.content.isBlank() && last.reasoning.isBlank()) {
                     messages.removeAt(targetIdx)
@@ -847,6 +849,25 @@ fun ChatScreen(
                                 }
                             }
                         }
+                    }
+                    val webCalls = if (canContinueTool && loopSig == null) WebToolsPolicy.extractWebCalls(last.content) else emptyList()
+                    if (webCalls.isNotEmpty()) {
+                        safStatus = "🌐 Веб-инструменты (${webCalls.size})…"
+                        val webResults = withContext(Dispatchers.IO) {
+                            webCalls.map { call ->
+                                when (call) {
+                                    is WebToolCall.Search -> WebTools.search(call.query)
+                                    is WebToolCall.Read -> WebTools.readUrl(call.url)
+                                }
+                            }
+                        }
+                        if (!cancelRequested) {
+                            messages.getOrNull(targetIdx)?.let { curM ->
+                                messages[targetIdx] = curM.copy(content = WebToolsPolicy.stripWebTags(curM.content, ""))
+                            }
+                            webResults.forEach { feedbackParts.add(it) }
+                        }
+                        safStatus = ""
                     }
                     val subagentTasks = if (canContinueTool) SubagentRunner.extractSubagentTasks(last.content) else emptyList()
                     if (subagentTasks.isNotEmpty()) {

@@ -115,7 +115,7 @@ internal fun resolveHistoryBudgetChars(contextLengthTokens: Long?, systemChars: 
 
 /** Сигнатура tool-вызова для защиты от циклов: тип тега + начало сниппета (путь/команда). */
 internal fun toolCallSignature(content: String): String? {
-    val markers = listOf("<fs_read", "<fs_grep", "<fs_tree", "<fs_map", "<fs_patch", "<fs_write", "<termux_run", "<subagent")
+    val markers = listOf("<fs_read", "<fs_grep", "<fs_tree", "<fs_map", "<fs_patch", "<fs_write", "<termux_run", "<subagent", "<web_search", "<web_read")
     var best = -1
     var bestMarker = ""
     for (m in markers) {
