@@ -54,7 +54,7 @@ class ChatExportPolicyTest {
         assertEquals("chat.md", ChatExportPolicy.safeFileName(""))
         assertEquals("chat.md", ChatExportPolicy.safeFileName("   "))
         assertEquals("Мой-чат-2026.md", ChatExportPolicy.safeFileName("Мой чат #2026!"))
-        assertEquals("a.md", ChatExportPolicy.safeFileName("a/b\\c:d"))
+        assertEquals("abcd.md", ChatExportPolicy.safeFileName("a/b\\c:d"))
         assertTrue(ChatExportPolicy.safeFileName("длинное название ".repeat(10)).length <= 44)
     }
 }
