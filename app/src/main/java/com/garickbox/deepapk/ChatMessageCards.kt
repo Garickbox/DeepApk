@@ -1,5 +1,8 @@
 package com.garickbox.deepapk
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -79,7 +82,8 @@ internal fun UserBubbleCard(
     msg: Message,
     fontSizeSp: Int,
     onInspectAttachment: (String, String) -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val (attFiles, cleanUserText) = remember(msg.id, msg.content) {
         splitUserAttachments(msg.content)
@@ -91,7 +95,7 @@ internal fun UserBubbleCard(
         else cleanUserText.lineSequence().take(10).joinToString("\n").take(600) + "…"
     }
     Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        modifier = modifier.fillMaxWidth().padding(top = 6.dp),
         horizontalAlignment = Alignment.End
     ) {
         if (attFiles.isNotEmpty()) {
@@ -142,7 +146,7 @@ internal fun UserBubbleCard(
         if (shownUserText.isNotBlank()) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
                 modifier = Modifier
                     .widthIn(max = 310.dp)
                     .clip(RoundedCornerShape(18.dp))
@@ -176,15 +180,17 @@ internal fun AssistantReasoningCard(
     msg: Message,
     expanded: Boolean,
     isDark: Boolean,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val thoughtBarColor = if (isDark) Color(0xFF3E4554) else Color(0xFFD0D5DD)
     val thoughtBg = if (isDark) Color(0xFF181A1F) else Color(0xFFF6F7F9)
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .animateContentSize(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow))
             .clip(RoundedCornerShape(12.dp))
-            .background(thoughtBg)
+            .background(thoughtBg.copy(alpha = 0.88f))
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         Text(
@@ -231,8 +237,9 @@ internal fun ServiceTranscriptCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .animateContentSize(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow))
             .clip(RoundedCornerShape(12.dp))
-            .background(bg)
+            .background(bg.copy(alpha = 0.88f))
             .combinedClickable(onClick = onToggle, onLongClick = onLongClick)
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
@@ -312,7 +319,8 @@ internal fun AssistantFooterCard(
     onCopy: () -> Unit,
     onRetry: () -> Unit,
     onContinue: () -> Unit,
-    onRetrySaf: () -> Unit
+    onRetrySaf: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -410,7 +418,7 @@ internal fun AssistantFooterCard(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier.padding(bottom = 6.dp)
+        modifier = modifier.padding(bottom = 6.dp)
     ) {
         Text(
             "❐",

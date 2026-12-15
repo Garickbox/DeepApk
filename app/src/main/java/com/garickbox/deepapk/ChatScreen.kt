@@ -1212,7 +1212,8 @@ fun ChatScreen(
                                         onInspectAttachment = { fName, fBody ->
                                             selectTextMsg = Message(role = "user", content = "$fName\n\n$fBody")
                                         },
-                                        onLongClick = { contextMenuMsg = item.msg }
+                                        onLongClick = { contextMenuMsg = item.msg },
+                                        modifier = Modifier.animateItem()
                                     )
                                     is ChatFeedItem.AssistantReasoning -> {
                                         val m = item.msg
@@ -1223,11 +1224,12 @@ fun ChatScreen(
                                             isDark = isDark,
                                             onToggle = {
                                                 reasoningExpanded = if (expanded) reasoningExpanded - m.id else reasoningExpanded + m.id
-                                            }
+                                            },
+                                            modifier = Modifier.animateItem()
                                         )
                                     }
                                     is ChatFeedItem.AssistantPending -> {
-                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.animateItem().padding(vertical = 4.dp)) {
     CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = DeepSeekBlue)
     Spacer(Modifier.width(8.dp))
     Text(if (safStatus.isNotBlank()) "📂 $safStatus" else if (item.msg.reasoning.isNotBlank()) "Думаю…" else "Отвечаю…", fontSize = 13.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1237,6 +1239,7 @@ fun ChatScreen(
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
+                                                .animateItem()
                                                 .combinedClickable(onClick = {}, onLongClick = { contextMenuMsg = item.msg })
                                         ) {
                                             RenderMdBlock(
@@ -1271,7 +1274,8 @@ fun ChatScreen(
                                                 startStream()
                                             },
                                             onContinue = { startStream(continueTargetIdx = idx) },
-                                            onRetrySaf = { retrySafRead() }
+                                            onRetrySaf = { retrySafRead() },
+                                            modifier = Modifier.animateItem()
                                         )
                                     }
                                 }
@@ -1283,7 +1287,7 @@ fun ChatScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(12.dp))
-                                            .background(MaterialTheme.colorScheme.surface)
+                                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
                                             .clickable {
                                                 val ne = (safeEnd + SECTOR_STEP).coerceAtMost(messages.size)
                                                 sectorEnd = ne

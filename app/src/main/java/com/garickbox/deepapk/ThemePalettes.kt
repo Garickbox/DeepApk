@@ -22,6 +22,12 @@ internal object ThemePalettes {
 
     fun find(id: String): ThemePalette = ALL.firstOrNull { it.id == id } ?: ALL.first()
 
+    /** Полупрозрачные поверхности в духе Aether (визуал ч.2): surface/surfaceVariant слегка просвечивают в background. */
+    private fun ColorScheme.glassy(): ColorScheme = copy(
+        surface = surface.copy(alpha = 0.94f),
+        surfaceVariant = surfaceVariant.copy(alpha = 0.92f)
+    )
+
     private fun mix(a: Color, b: Color, t: Float): Color = Color(
         red = a.red + (b.red - a.red) * t,
         green = a.green + (b.green - a.green) * t,
@@ -57,8 +63,7 @@ internal object ThemePalettes {
 
     fun darkScheme(id: String): ColorScheme {
         val p = find(id)
-        if (p.id == "ocean") return oceanDark
-        return darkColorScheme(
+        val base = if (p.id == "ocean") oceanDark else darkColorScheme(
             primary = p.seed,
             onPrimary = Color.White,
             background = Color(0xFF111215),
@@ -70,12 +75,12 @@ internal object ThemePalettes {
             primaryContainer = mix(p.seed, Color(0xFF181A1F), 0.78f),
             onPrimaryContainer = Color(0xFFE8EEFF)
         )
+        return base.glassy()
     }
 
     fun lightScheme(id: String): ColorScheme {
         val p = find(id)
-        if (p.id == "ocean") return oceanLight
-        return lightColorScheme(
+        val base = if (p.id == "ocean") oceanLight else lightColorScheme(
             primary = p.seed,
             onPrimary = Color.White,
             background = Color(0xFFFFFFFF),
@@ -87,5 +92,6 @@ internal object ThemePalettes {
             primaryContainer = mix(p.seed, Color.White, 0.88f),
             onPrimaryContainer = Color(0xFF1A1C1E)
         )
+        return base.glassy()
     }
 }
