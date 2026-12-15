@@ -452,6 +452,12 @@ internal fun AssistantFooterCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.clickable { onCopy() }.padding(vertical = 2.dp)
         )
+        Text(
+            "🔊",
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.clickable { VoiceSpeaker.speak(ctx, msg.content) }.padding(vertical = 2.dp)
+        )
         if (isLast && !streaming) {
             Text(
                 "↻",

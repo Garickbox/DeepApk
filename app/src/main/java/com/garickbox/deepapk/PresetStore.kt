@@ -35,7 +35,7 @@ data class PromptPreset(
 object PresetStore {
     private val lock = Any()
     private const val PREF_NAME = "deepapk_presets_meta"
-    private const val CURRENT_VER = 45
+    private const val CURRENT_VER = 46
     internal const val RESET_LEARNED_BELOW_VER = 27
     private val CORE_IDS = setOf("default", "termux", "docx_report", "deepapk_dev", "self_improve")
     private val REMOVED_BUILTIN_IDS = setOf("patch_dev", "writer", "study", "translator", "concise")

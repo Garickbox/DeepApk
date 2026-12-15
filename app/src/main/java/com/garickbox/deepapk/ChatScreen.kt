@@ -193,6 +193,22 @@ fun ChatScreen(
     var showOnboarding by remember { mutableStateOf(false) }
     var memoryFacts by remember { mutableStateOf(UserMemoryStore.load(ctx)) }
     val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == android.app.Activity.RESULT_OK) {
+            val text = VoiceIO.extractResult(res.data)
+            if (text != null) {
+                input = if (input.isBlank()) text else input.trimEnd() + " " + text
+            }
+        }
+    }
+
+    fun launchVoiceInput() {
+        try {
+            voiceLauncher.launch(VoiceIO.createSpeechIntent())
+        } catch (_: Exception) {
+            Toast.makeText(ctx, "🎤 Голосовой ввод недоступен на этом устройстве", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     LaunchedEffect(Unit) {
         if (OnboardingPolicy.needsOnboarding(settings) && !SettingsStore.onboardingDone(ctx)) {
@@ -1634,6 +1650,7 @@ fun ChatScreen(
                     onSteer = { sendCurrentInput() },
                     onOpenSkills = { showPresetsDialog = true },
                     onOpenDocx = { showDocxSetupDialog = true },
+                    onVoiceInput = { launchVoiceInput() },
                     pendingSteering = pendingSteering,
                     onClearSteering = { pendingSteering = "" },
                     onEditSteering = { entry ->

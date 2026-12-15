@@ -58,6 +58,7 @@ internal fun ChatInputBar(
     onSteer: () -> Unit,
     onOpenSkills: () -> Unit = {},
     onOpenDocx: () -> Unit = {},
+    onVoiceInput: () -> Unit = {},
     pendingSteering: String = "",
     onClearSteering: () -> Unit = {},
     onEditSteering: (String) -> Unit = {},
@@ -217,6 +218,13 @@ internal fun ChatInputBar(
                     active = false,
                     isDark = isDark,
                     onClick = onOpenDocx
+                )
+                Spacer(Modifier.width(8.dp))
+                ModePill(
+                    label = "🎤 Голос",
+                    active = false,
+                    isDark = isDark,
+                    onClick = onVoiceInput
                 )
             }
             Spacer(Modifier.width(8.dp))
