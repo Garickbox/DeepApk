@@ -638,12 +638,7 @@ fun ChatScreen(
                 persistCurrentSession()
                 streaming = false
                 streamJob = null
-...
-                }
-            }
-        }
-    }
-}</old><new>                if (feedbackParts.isNotEmpty() && !cancelRequested) {
+                if (feedbackParts.isNotEmpty() && !cancelRequested) {
                     safStatus = "Отправляю результат ИИ…"
                     val autoHeader = "[AUTO-TOOL шаг ${toolDepth + 1}/${ChatSafController.SAF_MAX_TOOL_DEPTH}] Это автоматический вывод инструмента. НЕ останавливайся и НЕ переспрашивай пользователя — сразу продолжай следующими тегами fs_* / termux_run, либо дай финальный ответ без тегов, если всё готово." +
                         (if (toolDepth + 1 >= ChatSafController.SAF_MAX_TOOL_DEPTH) " Это ПОСЛЕДНИЙ доступный шаг: новые теги не выполнятся, подведи итог." else "") +
@@ -651,15 +646,15 @@ fun ChatScreen(
                     messages.add(Message(role = "user", content = autoHeader + "\n\n" + feedbackParts.joinToString("\n\n")))
                     persistCurrentSession()
                     startStream(scrollAnchorIdx = messages.size - 1, toolDepth = toolDepth + 1, nudgeCount = 0)
-                } else if (!feedbackParts.isEmpty()) {
+                } else if (feedbackParts.isNotEmpty()) {
                     safStatus = ""
-                } else if (!wasCancelled && !cancelRequested && activePresetId == "deepapk_dev" && nudgeCount < 2) {
+                } else if (!wasCancelled && !cancelRequested && (activePresetId == "deepapk_dev" || toolDepth > 0) && nudgeCount < 2) {
                     val lastMsg = messages.getOrNull(targetIdx)?.content ?: ""
                     val looksLikePromise = listOf("читаю", "проверяю", "запускаю", "крутятся", "жду", "сейчас исправлю", "продолжаю", "далее").any { lastMsg.lowercase().contains(it) }
                     val endsWithColon = lastMsg.trim().endsWith(":")
                     val hasTags = lastMsg.contains("<fs_") || lastMsg.contains("<termux_run")
-                    if ((looksLikePromise || endsWithColon) && !hasTags) {
-                        val nudgeMsg = "[AUTO-NUDGE ${nudgeCount + 1}/2] Ты описал действие текстом, но не вывел ни одного тега (<fs_read>, <fs_patch>, <termux_run>). В DeepApk ничего не выполняется в фоне само по себе. Либо прямо сейчас выведи нужный тег, либо честно напиши финальный итог без обещаний «сейчас/жду»."
+                    if ((looksLikePromise || endsWithColon) && !hasTags && lastMsg.isNotBlank() && error.isBlank()) {
+                        val nudgeMsg = "[AUTO-NUDGE ${nudgeCount + 1}/2] Ты описал действие текстом, но не вывел ни одного тега (<fs_read>, <fs_patch>, <termux_run>). В DeepApk ничего не выполняется в фоне само по себе. Либо прямо сейчас выведи нужный тег, либо честно напиши финальный итог без обещаний «читаю/жду»."
                         messages.add(Message(role = "user", content = nudgeMsg))
                         persistCurrentSession()
                         startStream(scrollAnchorIdx = messages.size - 1, toolDepth = toolDepth, nudgeCount = nudgeCount + 1)
@@ -668,10 +663,6 @@ fun ChatScreen(
                     error = "Достигнут лимит ${ChatSafController.SAF_MAX_TOOL_DEPTH} авто-шагов — напиши «продолжай» для нового цикла"
                     safStatus = ""
                 } else { safStatus = "" }
-            }
-        }
-    }
-}</old><new>...
             }
         }
     }

@@ -479,7 +479,7 @@ object ProjectFs {
             val path = parseAttrs(m.groupValues[1])["path"].orEmpty().trim()
             if (path.isNotBlank() && !isPlaceholderPath(path)) {
                 val inner = m.groupValues[2]
-                val pairs = Regex("""<old>([\s\S]*?)</old>\s*<new>([\s\S]*?)</new>""").findAll(inner)
+                val pairs = Regex("""<old>([\s\S]*?)</old>\s*<new>([\s\S]*?)</new>(?=\s*(?:<old>|$))""").findAll(inner)
                     .map { pm -> pm.groupValues[1].trim('\r', '\n') to pm.groupValues[2].trim('\r', '\n') }
                     .toList()
                 if (pairs.isNotEmpty()) out.add(m.range.first to FsWriteOp.Patch(path, pairs))
