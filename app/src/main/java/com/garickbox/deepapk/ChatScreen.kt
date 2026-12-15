@@ -1617,6 +1617,7 @@ fun ChatScreen(
             },
             doctorChecks = doctorChecks,
             onRunDoctor = { runDoctor() },
+            fallbackModel = AgentFleet.lastFallbackModel(messages),
             onRollbackTo = { backupId ->
                 showFleetDialog = false
                 scope.launch {

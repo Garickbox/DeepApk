@@ -143,6 +143,19 @@ internal object AgentFleet {
         return m.groupValues[1].toIntOrNull()
     }
 
+    /** Модель из бейджа «· fallback: X» в usage (пишет ChatScreen при отказе основной модели). */
+    fun fallbackModelFromUsage(usage: String): String? {
+        val idx = usage.lastIndexOf("fallback:")
+        if (idx < 0) return null
+        val tail = usage.substring(idx + "fallback:".length).trim()
+        if (tail.isEmpty()) return null
+        return tail.takeWhile { !it.isWhitespace() && it != '·' }.takeIf { it.isNotBlank() }
+    }
+
+    /** Последняя резервная модель по usage сообщений сверху вниз, или null если фолбэков не было. */
+    fun lastFallbackModel(messages: List<Message>): String? =
+        messages.asReversed().firstNotNullOfOrNull { fallbackModelFromUsage(it.usage) }
+
     fun buildReportText(workers: List<FleetWorkerState>): String {
         val done = workers.filter { it.report.isNotBlank() }
         if (done.isEmpty()) return "[SUBAGENTS REPORT]"

@@ -69,6 +69,7 @@ internal fun AgentFleetModal(
     onInsertSideQuestion: (SideQuestion) -> Unit = {},
     doctorChecks: List<DoctorCheck> = emptyList(),
     onRunDoctor: () -> Unit = {},
+    fallbackModel: String? = null,
     onRollbackTo: (String) -> Unit
 ) {
     var tab by remember { mutableStateOf(FleetTab.WORKERS) }
@@ -348,6 +349,8 @@ internal fun AgentFleetModal(
                                 FleetContextRow("Оценка токенов (~символы/4)", "~${context.estimatedTokens}")
                                 val cachePct = AgentFleet.cachePercent(context.usage)
                                 if (cachePct != null) FleetContextRow("Кэш префикса", "⚡$cachePct%")
+                                val fallbackShown = fallbackModel ?: AgentFleet.fallbackModelFromUsage(context.usage)
+                                if (fallbackShown != null) FleetContextRow("Резервная модель (fallback)", fallbackShown)
                                 if (context.usage.isNotBlank()) {
                                     Spacer(Modifier.height(4.dp))
                                     Text("Последний usage:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
