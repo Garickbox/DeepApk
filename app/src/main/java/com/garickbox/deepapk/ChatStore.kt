@@ -58,6 +58,14 @@ object ChatStore {
         for (j in 0 until arr.length()) {
             val o = arr.getJSONObject(j)
             val savedId = o.optLong("id", 0L)
+            val imgs = mutableListOf<MessageImage>()
+            val imgsArr = o.optJSONArray("images")
+            if (imgsArr != null) for (k in 0 until imgsArr.length()) {
+                val io = imgsArr.getJSONObject(k)
+                val b64 = io.optString("base64")
+                val mime = io.optString("mime", "image/jpeg")
+                if (b64.isNotBlank()) imgs.add(MessageImage(b64, mime))
+            }
             msgs.add(
                 Message(
                     id = if (savedId > 0L) savedId else nextMsgId(),
@@ -66,7 +74,8 @@ object ChatStore {
                     reasoning = o.optString("reasoning", ""),
                     usage = o.optString("usage", ""),
                     truncated = o.optBoolean("truncated", false),
-                    timestamp = o.optLong("timestamp", 0L)
+                    timestamp = o.optLong("timestamp", 0L),
+                    images = imgs
                 )
             )
         }
@@ -76,16 +85,22 @@ object ChatStore {
     private fun serializeMessages(msgs: List<Message>): JSONArray {
         val mArr = JSONArray()
         msgs.forEach { m ->
-            mArr.put(
-                JSONObject()
-                    .put("id", m.id)
-                    .put("role", m.role)
-                    .put("content", m.content)
-                    .put("reasoning", m.reasoning)
-                    .put("usage", m.usage)
-                    .put("truncated", m.truncated)
-                    .put("timestamp", m.timestamp)
-            )
+            val o = JSONObject()
+                .put("id", m.id)
+                .put("role", m.role)
+                .put("content", m.content)
+                .put("reasoning", m.reasoning)
+                .put("usage", m.usage)
+                .put("truncated", m.truncated)
+                .put("timestamp", m.timestamp)
+            if (m.images.isNotEmpty()) {
+                val imgsArr = JSONArray()
+                m.images.forEach { img ->
+                    imgsArr.put(JSONObject().put("base64", img.base64).put("mime", img.mime))
+                }
+                o.put("images", imgsArr)
+            }
+            mArr.put(o)
         }
         return mArr
     }

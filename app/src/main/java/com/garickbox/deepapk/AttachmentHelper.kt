@@ -304,7 +304,7 @@ suspend fun ocrImage(ctx: Context, uri: Uri): AttachedFile? {
             }
         }
 
-        val srcText = finalText ?: "[изображение без OCR-текста — передаётся нативно vision-модели]"
+        val srcText = finalText ?: "[изображение — передаётся нативно vision-модели]"
         val trimmed = if (srcText.length > 50000) srcText.take(50000) + "\n... [обрезано]" else srcText
         AttachedFile(name = emoji + " " + name, sizeLabel = label.ifBlank { if (preImg64 != null) "image" else label }, content = trimmed, imageBase64 = preImg64)
     } catch (e: Throwable) {

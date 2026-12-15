@@ -378,7 +378,7 @@ fun ChatScreen(
         return off
     }
 
-    fun startStream(continueTargetIdx: Int? = null, scrollAnchorIdx: Int? = null, toolDepth: Int = 0) {
+    fun startStream(continueTargetIdx: Int? = null, scrollAnchorIdx: Int? = null, toolDepth: Int = 0, nudgeCount: Int = 0) {
         if (streaming) return
         error = ""; searchInfo = ""; cancelRequested = false
         if (toolDepth == 0) safStatus = ""
@@ -522,6 +522,9 @@ fun ChatScreen(
                 val last = messages.getOrNull(targetIdx)
                 val feedbackParts = mutableListOf<String>()
                 var writeFailed = false
+                val hasOps = ProjectFs.extractWriteOps(last.content).isNotEmpty() ||
+                    ProjectFs.extractReadOps(last.content).isNotEmpty() ||
+                    extractTermuxCmds(last.content).isNotEmpty()
                 if (continueTargetIdx == null && last != null && last.content.isBlank() && last.reasoning.isBlank()) {
                     messages.removeAt(targetIdx)
                 } else if (last != null && last.content.isNotBlank()) {
@@ -636,11 +639,9 @@ fun ChatScreen(
                 streamJob = null
                 if (feedbackParts.isNotEmpty() && !cancelRequested) {
                     safStatus = "Отправляю результат ИИ…"
-                    val autoHeader = "[AUTO-TOOL шаг ${toolDepth + 1}/${ChatSafController.SAF_MAX_TOOL_DEPTH}] Это автоматический вывод инструмента. НЕ останавливайся и НЕ переспрашивай пользователя — сразу продолжай следующими тегами fs_* / termux_run, либо дай финальный ответ без тегов, если всё готово." + if (toolDepth + 1 >= ChatSafController.SAF_MAX_TOOL_DEPTH) " Это ПОСЛЕДНИЙ доступный шаг: новые теги не выполнятся, подведи итог." else ""
-                    messages.add(Message(role = "user", content = autoHeader + "\n\n" + feedbackParts.joinToString("\n\n")))
-                    persistCurrentSession()
-                    startStream(scrollAnchorIdx = messages.size - 1, toolDepth = toolDepth + 1)
-                } else { safStatus = "" }
+                    val autoHeader = "[AUTO-TOOL шаг ${toolDepth + 1}/${ChatSafController.SAF_MAX_TOOL_DEPTH}] Это автоматический вывод инструмента. НЕ останавливайся и НЕ переспрашивай пользователя — сразу продолжай следующими тегами fs_* / termux_run, либо дай финальный ответ без тегов, если всё готово." +
+                        if (toolDepth + 1 >= ChatSafController.SAF_MAX_TOOL_DEPTH) " Это ПОСЛЕДНИЙ доступный шаг: новые теги не выполнятся, подведи итог." else "" +
+                        "\n\nДоступные теги для продолжения: <fs_read path=\"...\" start=\"1\" end=\"180\"/>, <fs_grep pattern=\"...\" path=\"...\"/>, <fs_patch path=\"...\"><old>...</old><new>...
             }
         }
     }

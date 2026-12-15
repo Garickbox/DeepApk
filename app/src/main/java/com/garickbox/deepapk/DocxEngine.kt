@@ -611,7 +611,7 @@ $imgRels</Relationships>"""
                         val runs = inlineRunsFromTokens(cellBuf, "24", forceBold = isTh)
                         val jc = if (isCenter) "center" else "left"
                         val spanXml = if (colSpan > 1) "<w:gridSpan w:val=\"$colSpan\"/>" else ""
-                        sb.append("<w:tc><w:tcPr><w:vAlign w:val=\"top\"/>$spanXml</w:tcPr><w:p><w:pPr><w:spacing w:line=\"240\" w:lineRule=\"auto\" w:before=\"0\" w:after=\"0\"/><w:ind w:firstLine=\"0\"/><w:jc w:val=\"$jc\"/><w:rPr><w:sz w:val=\"24\"/><w:szCs w:val=\"24\"/></w:rPr></w:pPr>$runs</w:p></w:tc>")
+                        sb.append("<w:tc><w:tcPr>$spanXml<w:vAlign w:val=\"top\"/></w:tcPr><w:p><w:pPr><w:spacing w:line=\"240\" w:lineRule=\"auto\" w:before=\"0\" w:after=\"0\"/><w:ind w:firstLine=\"0\"/><w:jc w:val=\"$jc\"/><w:rPr><w:sz w:val=\"24\"/><w:szCs w:val=\"24\"/></w:rPr></w:pPr>$runs</w:p></w:tc>")
                     } else i++
                 }
                 sb.append("</w:tr>")
