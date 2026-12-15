@@ -1,6 +1,6 @@
 package com.garickbox.deepapk
 
-internal enum class FleetWorkerStatus {
+enum class FleetWorkerStatus {
     RUNNING,
     DONE,
     ERROR,
@@ -8,7 +8,7 @@ internal enum class FleetWorkerStatus {
     CANCELLED
 }
 
-internal data class FleetWorkerState(
+data class FleetWorkerState(
     val id: Long,
     val name: String,
     val role: String,
