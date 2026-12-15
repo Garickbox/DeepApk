@@ -526,7 +526,8 @@ fun ChatScreen(
                 var writeFailed = false
                 val hasOps = ProjectFs.extractWriteOps(lastContent).isNotEmpty() ||
                     ProjectFs.extractReadOps(lastContent).isNotEmpty() ||
-                    extractTermuxCmds(lastContent).isNotEmpty()
+                    extractTermuxCmds(lastContent).isNotEmpty() ||
+                    SubagentRunner.extractSubagentTasks(lastContent).isNotEmpty()
                 if (continueTargetIdx == null && last != null && last.content.isBlank() && last.reasoning.isBlank()) {
                     messages.removeAt(targetIdx)
                 } else if (last != null && last.content.isNotBlank()) {
@@ -599,6 +600,29 @@ fun ChatScreen(
                                         safRetryOps = readOps
                                     }
                                 }
+                            }
+                        }
+                    }
+                    val subagentTasks = if (canContinueTool) SubagentRunner.extractSubagentTasks(last.content) else emptyList()
+                    val termuxCmds = if (canContinueTool) extractTermuxCmds(last.content).take(2) else emptyList()
+                    if (subagentTasks.isNotEmpty()) {
+                        if (writeFailed) {
+                            feedbackParts.add("[SUBAGENTS SKIPPED] Патч SAF не применился — субагенты не запущены.")
+                        } else {
+                            safStatus = "🤖 Субагенты (${subagentTasks.size})…"
+                            val report = SubagentRunner.runSubagents(
+                                ctx = ctx,
+                                settings = effectiveSettings,
+                                tasks = subagentTasks,
+                                safReady = projectAutoRead && ProjectFs.isReady(ctx),
+                                onStatus = { safStatus = it }
+                            )
+                            if (!cancelRequested) {
+                                messages.getOrNull(targetIdx)?.let { curM ->
+                                    val stripped = SubagentRunner.stripSubagentTags(curM.content, "субагенты завершены")
+                                    messages[targetIdx] = curM.copy(content = stripped)
+                                }
+                                feedbackParts.add("[SUBAGENTS REPORT]\n$report")
                             }
                         }
                     }

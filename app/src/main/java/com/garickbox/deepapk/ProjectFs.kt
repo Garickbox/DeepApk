@@ -855,3 +855,39 @@ fun extractTermuxCmds(raw: String): List<TermuxCmd> {
 fun stripTermuxTags(input: String): String =
     input.replace(Regex("""<termux_run(?:\s+(?:[^>"'/]|"[^"]*"|'[^']*')*)?\s*(?:/>|>[\s\S]*?</termux_run>)""",
         RegexOption.IGNORE_CASE), "")
+
+data class SubagentTask(val name: String, val role: String, val task: String)
+
+fun extractSubagentTasks(rawText: String): List<SubagentTask> {
+    val text = normalizeDsml(rawText)
+    val out = mutableListOf<Pair<Int, SubagentTask>>()
+
+    Regex("""<subagent([^>]*)>([\s\S]*?)</subagent>""", RegexOption.IGNORE_CASE)
+        .findAll(text).forEach { m ->
+            val attrs = parseAttrs(m.groupValues[1])
+            val name = attrs["name"].orEmpty().trim().ifBlank { "sub" }
+            val role = attrs["role"].orEmpty().trim().ifBlank { "scout" }
+            val task = m.groupValues[2].trim()
+            if (task.isNotBlank()) out.add(m.range.first to SubagentTask(name, role, task))
+        }
+
+    Regex("""<subagent([^>]*)/>""", RegexOption.IGNORE_CASE)
+        .findAll(text).forEach { m ->
+            val attrs = parseAttrs(m.groupValues[1])
+            val name = attrs["name"].orEmpty().trim().ifBlank { "sub" }
+            val role = attrs["role"].orEmpty().trim().ifBlank { "scout" }
+            val task = attrs["task"].orEmpty().trim()
+            if (task.isNotBlank()) out.add(m.range.first to SubagentTask(name, role, task))
+        }
+
+    return out.sortedBy { it.first }.map { it.second }.take(3)
+}
+
+fun stripSubagentTags(rawText: String, summary: String): String {
+    var cleaned = normalizeDsml(rawText)
+        .replace(Regex("""<subagent[^>]*?(?:/>|>[\s\S]*?</subagent>)""", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("""\n{3,}"""), "\n\n")
+        .trim()
+    if (cleaned.isBlank() && summary.isNotBlank()) cleaned = "— субагенты: $summary"
+    return cleaned
+}
