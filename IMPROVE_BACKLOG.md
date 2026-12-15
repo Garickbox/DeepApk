@@ -35,7 +35,7 @@
 - [x] Авто-компакция: ручная кнопка «Сжать контекст сейчас» в пульте Fleet + показ % бюджета по частям (ContextBreakdown-подобно). Сделано: `StreamPrep.compactionPlan(force=true)` для ручного запуска мимо порога 90%, `runManualCompaction` в ChatScreen (тот же summary-запрос, что авто-компакция; результат заменяет messages и персистится), кнопка «🧹 Сжать контекст сейчас» во вкладке Контекст пульта Fleet (доступна вне стрима), `FleetContextSnapshot.historyBudgetChars` + `AgentFleet.contextBreakdown` — строки «Бюджет истории» и «Доли бюджета» (система/хвост/история/вложения/всего в % от бюджета) в той же вкладке, тесты ContextBreakdownTest + force-кейс StreamPrepTest.
 
 ## Стадия 3 — расширения (каждый пункт — отдельный запуск)
-- [ ] GitHub-интеграция из приложения: статус/CI последнего коммита, пуш через deep_go.sh кнопкой.
+- [x] GitHub-интеграция из приложения: статус/CI последнего коммита, пуш через deep_go.sh кнопкой. Сделано: секция «GitHub» в настройках (репозиторий slug + токен в AppSettings/SettingsStore, поиск по настройкам включает строки), `GithubApi` (GET commits/main + actions/runs по head_sha, токен опционален для публичных), `GithubStatusPolicy` (parseRepoSlug/formatCommitLine/formatRunLine, тесты GithubStatusPolicyTest), кнопка «Запушить (deep_go.sh)» запускает `bash deep_go.sh` в Termux через TermuxBridge.runAndWatch; сам `deep_go.sh` добавлен в корень репозитория (add/commit/push).
 - [ ] Автоматизации по расписанию внутри приложения (повторяющиеся задачи агента).
 - [ ] Память фактов пользователя (сохранение «запомни…» между сессиями, поиск по памяти).
 - [ ] Голос: ввод с микрофона и озвучка ответов (TTS/STT без native-кода, если возможно на minSdk 26).

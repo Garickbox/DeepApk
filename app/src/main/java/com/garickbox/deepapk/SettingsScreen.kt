@@ -63,6 +63,10 @@ fun SettingsScreen(
     var showProxyDialog by remember { mutableStateOf(false) }
     var keyLinkMeta by remember { mutableStateOf<ProviderMeta?>(null) }
     var settingsQuery by remember { mutableStateOf("") }
+    var showGithubRepoDialog by remember { mutableStateOf(false) }
+    var showGithubTokenDialog by remember { mutableStateOf(false) }
+    var githubChecking by remember { mutableStateOf(false) }
+    var githubStatus by remember { mutableStateOf("") }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         termuxPermGranted = granted || TermuxBridge.hasRunPermission(ctx)
@@ -107,6 +111,45 @@ fun SettingsScreen(
         }
     }
 
+    fun refreshGithubStatus() {
+        val slug = GithubStatusPolicy.parseRepoSlug(draft.githubRepo)
+        if (slug == null) {
+            githubStatus = "Неверный формат репозитория: нужен owner/repo"
+            return
+        }
+        if (githubChecking) return
+        githubChecking = true
+        scope.launch {
+            val st = withContext(Dispatchers.IO) { GithubApi.fetchLatestStatus(slug, draft.githubToken) }
+            githubChecking = false
+            githubStatus = if (st == null) {
+                "Не удалось получить статус (сеть/токен/репозиторий)"
+            } else if (st.runLine != null) {
+                "${st.commitLine}\n${st.runLine}"
+            } else {
+                st.commitLine
+            }
+        }
+    }
+
+    fun pushDeepGo() {
+        if (!termuxPermGranted) {
+            permLauncher.launch(TermuxBridge.PERM_RUN_COMMAND)
+            return
+        }
+        githubStatus = "⏳ deep_go.sh выполняется в Termux…"
+        scope.launch {
+            TermuxBridge.runAndWatch(
+                ctx = ctx,
+                cmd = "cd ~/DeepApk && bash deep_go.sh",
+                onTick = { _, tail -> githubStatus = "⏳ $tail" },
+                onDone = { code, body, _ ->
+                    githubStatus = if (code == 0) "✅ deep_go.sh завершён" else "⚠️ deep_go.sh exit=$code\n${body.take(300)}"
+                }
+            )
+        }
+    }
+
     fun openSettingsEntry(id: String) {
         when (id) {
             "provider" -> showProviderDialog = true
@@ -126,6 +169,10 @@ fun SettingsScreen(
                 testLog = ""; testExit = null; testBusy = false; testDur = 0
                 showTermuxTest = true
             } else permLauncher.launch(TermuxBridge.PERM_RUN_COMMAND)
+            "githubRepo" -> showGithubRepoDialog = true
+            "githubToken" -> showGithubTokenDialog = true
+            "githubStatus" -> refreshGithubStatus()
+            "githubPush" -> pushDeepGo()
             "updateCheck" -> checkForUpdates()
         }
     }
@@ -302,6 +349,48 @@ fun SettingsScreen(
             }
 
             Spacer(Modifier.height(14.dp))
+            SectionLabel("GitHub")
+            SettingsCard(cardBg) {
+                SettingsRow(
+                    icon = "🌐",
+                    title = "Репозиторий GitHub",
+                    value = draft.githubRepo,
+                    onClick = { showGithubRepoDialog = true }
+                )
+                HorizontalDivider(color = dividerCol)
+                SettingsRow(
+                    icon = "🔑",
+                    title = "GitHub токен",
+                    value = if (draft.githubToken.isBlank()) "Не задан (публичные чтения)" else "Задан",
+                    onClick = { showGithubTokenDialog = true }
+                )
+                HorizontalDivider(color = dividerCol)
+                SettingsRow(
+                    icon = "📦",
+                    title = if (githubChecking) "Запрашиваю статус…" else "Статус последнего коммита",
+                    value = "Проверить",
+                    onClick = { refreshGithubStatus() }
+                )
+                HorizontalDivider(color = dividerCol)
+                SettingsRow(
+                    icon = "🚀",
+                    title = "Запушить (deep_go.sh)",
+                    value = if (termuxPermGranted) "Выполнить в Termux" else "Нужно разрешение Termux",
+                    onClick = { pushDeepGo() }
+                )
+            }
+            if (githubStatus.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    githubStatus,
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
             SectionLabel("О программе")
             SettingsCard(cardBg) {
                 SettingsRow(
@@ -448,6 +537,64 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(onClick = { if (!testBusy) showTermuxTest = false }) { Text("✕") }
             }
+        )
+    }
+
+    if (showGithubRepoDialog) {
+        var ghRepo by remember { mutableStateOf(draft.githubRepo) }
+        AlertDialog(
+            onDismissRequest = { showGithubRepoDialog = false },
+            title = { Text("Репозиторий GitHub", fontSize = 17.sp) },
+            text = {
+                OutlinedTextField(
+                    value = ghRepo,
+                    onValueChange = { ghRepo = it },
+                    placeholder = { Text("Garickbox/DeepApk") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val slug = GithubStatusPolicy.parseRepoSlug(ghRepo)
+                    if (slug != null) {
+                        saveNow(draft.copy(githubRepo = slug))
+                        showGithubRepoDialog = false
+                    } else {
+                        githubStatus = "Неверный формат репозитория: нужен owner/repo"
+                    }
+                }) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { showGithubRepoDialog = false }) { Text("Отмена") } }
+        )
+    }
+
+    if (showGithubTokenDialog) {
+        var ghToken by remember { mutableStateOf(draft.githubToken) }
+        AlertDialog(
+            onDismissRequest = { showGithubTokenDialog = false },
+            title = { Text("GitHub токен", fontSize = 17.sp) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = ghToken,
+                        onValueChange = { ghToken = it },
+                        placeholder = { Text("ghp_… / github_pat_… (нужен для приватных репозиториев)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text("Пустой токен: публичные репозитории читаются без него. Токен хранится только на устройстве.", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    saveNow(draft.copy(githubToken = ghToken.trim()))
+                    showGithubTokenDialog = false
+                }) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { showGithubTokenDialog = false }) { Text("Отмена") } }
         )
     }
 

@@ -21,7 +21,9 @@ data class AppSettings(
     val themeMode: String = "system",
     val fontSizeSp: Int = 15,
     val palette: String = "ocean",
-    val writeConfirm: Boolean = false
+    val writeConfirm: Boolean = false,
+    val githubRepo: String = "Garickbox/DeepApk",
+    val githubToken: String = ""
 ) {
     companion object {
         const val DEFAULT_SYSTEM_PROMPT =
@@ -93,7 +95,9 @@ object SettingsStore {
             themeMode = p.getString("theme_mode", "system") ?: "system",
             fontSizeSp = p.getInt("font_size_sp", 15).coerceIn(12, 21),
             palette = (p.getString("palette", "ocean") ?: "ocean").ifBlank { "ocean" },
-            writeConfirm = p.getBoolean("write_confirm", false)
+            writeConfirm = p.getBoolean("write_confirm", false),
+            githubRepo = (p.getString("github_repo", "Garickbox/DeepApk") ?: "Garickbox/DeepApk").ifBlank { "Garickbox/DeepApk" },
+            githubToken = p.getString("github_token", "") ?: ""
         )
     }
 
@@ -119,6 +123,8 @@ object SettingsStore {
             .putInt("font_size_sp", s.fontSizeSp)
             .putString("palette", s.palette)
             .putBoolean("write_confirm", s.writeConfirm)
+            .putString("github_repo", s.githubRepo.trim())
+            .putString("github_token", s.githubToken.trim())
             .apply()
     }
 
