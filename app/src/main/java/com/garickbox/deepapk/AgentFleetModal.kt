@@ -69,7 +69,7 @@ internal fun AgentFleetModal(
     var tab by remember { mutableStateOf(FleetTab.WORKERS) }
     var manualRole by remember { mutableStateOf("scout") }
     var manualTask by remember { mutableStateOf("") }
-    var expandedIds by remember(workers) { mutableStateOf<Set<Long>>(emptySet()) }
+    var expandedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val now = System.currentTimeMillis()
     val active = AgentFleet.activeCount(workers)
     val cardBg = if (isDark) Color(0xFF262A33) else Color(0xFFF2F4F7)
@@ -150,7 +150,7 @@ internal fun AgentFleetModal(
                                     BasicTextField(
                                         value = manualTask,
                                         onValueChange = { manualTask = it },
-                                        textStyle = TextStyle(fontSize = 13.sp, color = MaterialThemeLocal.current),
+                                        textStyle = TextStyle(fontSize = 13.sp, color = if (isDark) Color(0xFFE6E9EF) else Color(0xFF1A1D23)),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(10.dp))
@@ -325,8 +325,4 @@ internal fun AgentFleetModal(
             }
         }
     }
-}
-
-private object MaterialThemeLocal {
-    val current: Color = Color(0xFFE6E9EF)
 }

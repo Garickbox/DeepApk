@@ -32,6 +32,35 @@ internal object TaskPlanParser {
         return TaskPlan(items)
     }
 
+    fun parseDoneIds(rawText: String): Set<Int> =
+        doneRe.findAll(rawText).mapNotNull { it.groupValues[1].toIntOrNull() }.toSet()
+
+    /**
+     * Применить обновление трекера к сохранённому плану:
+     * - если в ответе есть новый блок плана — берём его, но сохраняем ранее отмеченные done;
+     * - если есть только одиночные <task_done:N/> — отмечаем их в сохранённом плане.
+     */
+    fun applyTaskUpdate(rawText: String, current: TaskPlan?): TaskPlan? {
+        val parsed = parse(rawText)
+        if (parsed != null) {
+            if (current == null) return parsed
+            val doneIds = parseDoneIds(rawText) + current.items.filter { it.done }.map { it.id }
+            return parsed.copy(
+                items = parsed.items.map { item ->
+                    if (item.id in doneIds) item.copy(done = true) else item
+                }
+            )
+        }
+        val doneIds = parseDoneIds(rawText)
+        if (doneIds.isEmpty()) return null
+        val cur = current ?: return null
+        return cur.copy(
+            items = cur.items.map { item ->
+                if (item.id in doneIds) item.copy(done = true) else item
+            }
+        )
+    }
+
     fun hasTags(rawText: String): Boolean =
         planRe.containsMatchIn(rawText) || doneRe.containsMatchIn(rawText)
 

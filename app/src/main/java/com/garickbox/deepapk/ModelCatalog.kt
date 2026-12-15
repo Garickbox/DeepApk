@@ -44,6 +44,7 @@ object ModelCatalog {
         val ctx = when (low) {
             "recursive/flint-v1.1:free" -> 262_144L
             "openrouter/free" -> 200_000L
+            "kilo-auto/free" -> 200_000L
             else -> if (low.contains("gemini-") || low.contains("deepseek") || low.contains("glm") || low.contains("nemotron") || low.contains("beam") || low.contains("muse-ember")) 1_000_000L else 0L
         }
         return ModelCapabilities(free, thinking, vision, true, ctx, emptySet())

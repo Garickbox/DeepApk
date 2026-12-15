@@ -174,6 +174,11 @@ fun ChatScreen(
     var projectAutoTermux by remember { mutableStateOf(ProjectFs.isAutoTermux(ctx)) }
     var autoTermuxHandle by remember { mutableStateOf<TermuxJobHandle?>(null) }
     var showProjectFsDialog by remember { mutableStateOf(false) }
+    var showFleetDialog by remember { mutableStateOf(false) }
+    var fleetWorkers by remember { mutableStateOf<List<FleetWorkerState>>(emptyList()) }
+    var fleetContext by remember { mutableStateOf<FleetContextSnapshot?>(null) }
+    var activeTaskPlan by remember(activeSessionId) { mutableStateOf<TaskPlan?>(TaskPlanStore.load(ctx, activeSessionId)) }
+    var taskPlanExpanded by remember(activeSessionId) { mutableStateOf(false) }
     var showOcrBaseDialog by remember { mutableStateOf(false) }
     var pendingSteering by remember { mutableStateOf("") }
     var ocrBusy by remember { mutableStateOf(false) }
@@ -394,7 +399,11 @@ fun ChatScreen(
         } else {
             messages.dropLast(1)
         }
-        val historySlice = capHistory(shrinkStaleToolOutputs(rawHistory))
+        val ctxLimitChars = ModelCatalog.resolveCaps(settings.provider, settings.activeModelLabel()).contextLength
+            .takeIf { it > 0L }?.let { (it * 3L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() }
+        val sysCharsApprox = settings.systemPrompt.length + 20_000
+        val historyBudget = resolveHistoryBudgetChars(ctxLimitChars, sysCharsApprox)
+        val historySlice = capHistory(shrinkStaleToolOutputs(rawHistory), historyBudget)
         if (continueTargetIdx != null) {
             messages[targetIdx] = messages[targetIdx].copy(truncated = false)
         }
@@ -437,6 +446,12 @@ fun ChatScreen(
             }
             val combinedExtra = listOf(extraGlobal, fsAdd).filter { it.isNotBlank() }.joinToString("\n\n")
             val effectiveSettings = settings.copy(systemPrompt = activePreset.buildSystemPrompt(combinedExtra))
+            fleetContext = FleetContextSnapshot(
+                systemChars = effectiveSettings.systemPrompt.length,
+                historyChars = historySlice.sumOf { it.content.length + it.reasoning.length },
+                attachmentsChars = historySlice.sumOf { m -> m.images.sumOf { img -> img.toString().length } },
+                usage = fleetContext?.usage.orEmpty()
+            )
             val fbHasImages = historySlice.any { it.images.isNotEmpty() }
             val fbCur = effectiveSettings.activeModelLabel()
             val fbPoolSrc = ModelsApi.loadCached(ctx, effectiveSettings.provider).ifEmpty { ModelCatalog.modelsFor(effectiveSettings.provider) }
@@ -479,6 +494,9 @@ fun ChatScreen(
                                 messages[targetIdx] = cur.copy(
                                     usage = (if (ev.usage.isNotBlank()) ev.usage else cur.usage) + if (fbUsedModel != fbCur) " · fallback: $fbUsedModel" else "",
                                     truncated = ev.truncated
+                                )
+                                fleetContext = (fleetContext ?: FleetContextSnapshot(0, 0, 0)).copy(
+                                    usage = if (ev.usage.isNotBlank()) ev.usage else cur.usage
                                 )
                             }
                         }
@@ -539,9 +557,22 @@ fun ChatScreen(
                             withContext(Dispatchers.IO) { DocxEngine.saveHtmlSilently(ctx, t, h) }
                         }
                     }
+                    TaskPlanParser.applyTaskUpdate(last.content, activeTaskPlan)?.let { parsedPlan ->
+                        activeTaskPlan = parsedPlan
+                        TaskPlanStore.save(ctx, activeSessionId, parsedPlan)
+                        val cleanedPlan = TaskPlanParser.stripTags(messages.getOrNull(targetIdx)?.content ?: last.content)
+                        messages[targetIdx] = messages[targetIdx].copy(
+                            content = cleanedPlan.ifBlank { "— план задач обновлён" }
+                        )
+                    }
+                    val loopSig = detectRepeatedToolLoop(messages)?.takeIf { toolCallSignature(last.content) == it }
+                    if (loopSig != null) {
+                        error = "⚠️ Повторяющийся вызов инструмента остановлен защитой от циклов. Напиши «продолжай» с уточнением, что изменить."
+                        feedbackParts.add("[LOOP GUARD] Тот же вызов инструмента повторяется несколько раз подряд. Не повторяй его — измени подход или заверщи работу итогом без тегов.")
+                    }
                     val writeOps = ProjectFs.extractWriteOps(last.content)
-                    val canContinueTool = !wasCancelled && !cancelRequested && toolDepth < ChatSafController.SAF_MAX_TOOL_DEPTH
-                    if (writeOps.isNotEmpty()) {
+                    val canContinueTool = loopSig == null && !wasCancelled && !cancelRequested && toolDepth < ChatSafController.SAF_MAX_TOOL_DEPTH
+                    if (writeOps.isNotEmpty() && loopSig == null) {
                         if (ProjectFs.isReady(ctx)) {
                             val wRes = try {
                                 withContext(Dispatchers.IO) { ProjectFs.applyDirect(ctx, writeOps) }
@@ -614,7 +645,8 @@ fun ChatScreen(
                                 settings = effectiveSettings,
                                 tasks = subagentTasks,
                                 safReady = projectAutoRead && ProjectFs.isReady(ctx),
-                                onStatus = { safStatus = it }
+                                onStatus = { safStatus = it },
+                                onWorker = { w -> fleetWorkers = AgentFleet.upsert(fleetWorkers, w) }
                             )
                             if (!cancelRequested) {
                                 messages.getOrNull(targetIdx)?.let { curM ->
@@ -953,7 +985,10 @@ fun ChatScreen(
                     onSelectProvider = { pid -> val u = settings.copy(provider = pid); settings = u; SettingsStore.save(ctx, u) },
                     onSelectModel = { mid -> val u = settings.withActiveModel(mid); settings = u; SettingsStore.save(ctx, u) },
                     onOpenSettings = onOpenSettings,
-                    onNewChat = { createNewSession() }
+                    onNewChat = { createNewSession() },
+                    fleetActive = AgentFleet.activeCount(fleetWorkers),
+                    fleetTotal = fleetWorkers.size,
+                    onFleetClick = { showFleetDialog = true }
                 )
                 ChatStatusBanners(safStatus = safStatus, error = error, onClearError = { error = "" })
 
@@ -1191,6 +1226,66 @@ fun ChatScreen(
                     }
                 }
 
+                if (AgentFleet.activeCount(fleetWorkers) > 0) {
+                    val running = fleetWorkers.firstOrNull { it.status == FleetWorkerStatus.RUNNING }
+                    FleetBanner(
+                        activeCount = AgentFleet.activeCount(fleetWorkers),
+                        totalCount = fleetWorkers.size,
+                        label = running?.let { "${it.name}: ${it.currentStep.ifBlank { it.task.take(40) }}" }.orEmpty(),
+                        isDark = isDark,
+                        onClick = { showFleetDialog = true }
+                    )
+                }
+                activeTaskPlan?.let { plan ->
+                    if (plan.items.isNotEmpty() && plan.items.any { !it.done }) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isDark) Color(0xFF1F2229) else Color(0xFFF2F4F7))
+                                .clickable { taskPlanExpanded = !taskPlanExpanded }
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = if (taskPlanExpanded) "▼ " else "▶ ",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "📋 Задачи: ${plan.doneCount}/${plan.totalCount} ✓",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1
+                                )
+                            }
+                            if (taskPlanExpanded) {
+                                Spacer(Modifier.height(6.dp))
+                                plan.items.forEach { item ->
+                                    Text(
+                                        text = (if (item.done) "✓ " else "• ") + item.title,
+                                        fontSize = 12.sp,
+                                        color = if (item.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
+                                        maxLines = 2
+                                    )
+                                }
+                            } else {
+                                plan.nextStep?.let { next ->
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = "• ${next.title}",
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 ChatInputBar(
                     input = input,
                     onInputChange = { input = it },
@@ -1227,6 +1322,54 @@ fun ChatScreen(
                 )
             }
         }
+    }
+
+    if (showFleetDialog) {
+        val fleetCheckpoints = remember(showFleetDialog) { ProjectFs.listBackups(ctx) }
+        AgentFleetModal(
+            workers = fleetWorkers,
+            context = fleetContext,
+            checkpoints = fleetCheckpoints,
+            canRunManual = !streaming && AgentFleet.activeCount(fleetWorkers) == 0,
+            isDark = isDark,
+            onDismiss = { showFleetDialog = false },
+            onManualRun = { role, taskText ->
+                scope.launch {
+                    var cancelled = false
+                    safStatus = "🤖 Ручной субагент…"
+                    try {
+                        SubagentRunner.runSubagents(
+                            ctx = ctx,
+                            settings = settings,
+                            tasks = listOf(SubagentTask(name = role, role = role, task = taskText)),
+                            safReady = projectAutoRead && ProjectFs.isReady(ctx),
+                            onStatus = { safStatus = it },
+                            onWorker = { w -> fleetWorkers = AgentFleet.upsert(fleetWorkers, w) }
+                        )
+                    } catch (ce: CancellationException) {
+                        cancelled = true
+                        throw ce
+                    } catch (e: Exception) {
+                        safStatus = "Ошибка субагента: ${e.message ?: e.javaClass.simpleName}"
+                    }
+                    if (!cancelled) safStatus = ""
+                }
+            },
+            onInsertToContext = { w ->
+                showFleetDialog = false
+                messages.add(Message(role = "user", content = AgentFleet.buildReportText(listOf(w))))
+                persistCurrentSession()
+                startStream(scrollAnchorIdx = messages.size - 1)
+            },
+            onRollbackTo = { backupId ->
+                showFleetDialog = false
+                scope.launch {
+                    val res = withContext(Dispatchers.IO) { ProjectFs.rollbackBackup(ctx, backupId) }
+                    if (res.ok) RepoMapCache.invalidate()
+                    Toast.makeText(ctx, res.message, Toast.LENGTH_SHORT).show()
+                }
+            }
+        )
     }
 
     if (showAnchorsDialog) {

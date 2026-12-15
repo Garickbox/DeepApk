@@ -3,15 +3,19 @@ package com.garickbox.deepapk
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 
 object SubagentRunner {
     private const val MAX_SUBAGENT_ROUNDS = 4
     private const val MAX_SUBAGENT_REPORT_CHARS = 3000
+    private const val SUBAGENT_TIMEOUT_MS = 180_000L
+    private const val SUBAGENT_RETRIES = 2
 
     fun extractSubagentTasks(rawText: String): List<SubagentTask> =
         com.garickbox.deepapk.extractSubagentTasks(rawText)
@@ -24,38 +28,98 @@ object SubagentRunner {
         settings: AppSettings,
         tasks: List<SubagentTask>,
         safReady: Boolean,
-        onStatus: (String) -> Unit
+        onStatus: (String) -> Unit,
+        onWorker: (FleetWorkerState) -> Unit = {}
     ): String {
         if (tasks.isEmpty()) return ""
         val doneCount = AtomicInteger(0)
+        val baseId = System.nanoTime()
         onStatus("🤖 Субагенты (0/${tasks.size})…")
 
         return coroutineScope {
             val results = tasks.mapIndexed { idx, task ->
                 async(Dispatchers.IO) {
-                    val out = runSingleSubagent(ctx, settings, task, safReady)
+                    var current = AgentFleet.started(
+                        id = baseId + idx,
+                        name = task.name,
+                        role = task.role,
+                        task = task.task,
+                        now = System.currentTimeMillis()
+                    )
+                    withContext(Dispatchers.Main) { onWorker(current) }
+                    var timedOut = false
+                    var out = ""
+                    try {
+                        val r = withTimeoutOrNull(SUBAGENT_TIMEOUT_MS) {
+                            runSingleSubagent(
+                                ctx, settings, task, safReady,
+                                onStep = { step, safSteps, attempts ->
+                                    current = current.copy(currentStep = step, safSteps = safSteps, attempts = attempts)
+                                    withContext(Dispatchers.Main) { onWorker(current) }
+                                }
+                            )
+                        }
+                        if (r == null) timedOut = true else out = r
+                    } catch (ce: CancellationException) {
+                        val cancelled = AgentFleet.finished(
+                            w = current,
+                            status = FleetWorkerStatus.CANCELLED,
+                            report = "",
+                            error = "Отменено пользователем",
+                            now = System.currentTimeMillis()
+                        )
+                        withContext(NonCancellable + Dispatchers.Main) { onWorker(cancelled) }
+                        throw ce
+                    }
+                    val status = when {
+                        timedOut -> FleetWorkerStatus.TIMEOUT
+                        out.startsWith("⚠️") -> FleetWorkerStatus.ERROR
+                        else -> FleetWorkerStatus.DONE
+                    }
+                    val report = if (timedOut) "⚠️ Таймаут субагента (180 с) — разбей задачу на меньшие шаги." else out
+                    val finished = AgentFleet.finished(
+                        w = current,
+                        status = status,
+                        report = report,
+                        error = if (status == FleetWorkerStatus.DONE) null else report,
+                        attempts = current.attempts,
+                        safSteps = current.safSteps,
+                        now = System.currentTimeMillis()
+                    )
+                    current = finished
                     val done = doneCount.incrementAndGet()
                     withContext(Dispatchers.Main) {
+                        onWorker(finished)
                         onStatus("🤖 Субагенты ($done/${tasks.size})…")
                     }
-                    "### [${idx + 1}] ${task.name} (role=${task.role})\n$out"
+                    "### [${idx + 1}] ${task.name} (role=${task.role})\n${finished.report}"
                 }
             }.awaitAll()
             results.joinToString("\n\n")
         }
     }
 
+    private fun isTransientStreamError(err: String): Boolean {
+        if (err.isBlank()) return false
+        val low = err.lowercase()
+        return low.contains("timeout") || low.contains("timed out") || low.contains("429") ||
+            low.contains("502") || low.contains("503") || low.contains("504") ||
+            low.contains("connection") || low.contains("reset") || low.contains("обрыв") ||
+            low.contains("закрыто") || low.contains("сокет")
+    }
+
     private suspend fun runSingleSubagent(
         ctx: Context,
         settings: AppSettings,
         task: SubagentTask,
-        safReady: Boolean
+        safReady: Boolean,
+        onStep: suspend (String, Int, Int) -> Unit = { _, _, _ -> }
     ): String {
         val sysPrompt = buildSubagentSystemPrompt(task, safReady)
         val subSettings = settings.copy(
-            thinkingEnabled = false,
+            thinkingEnabled = settings.thinkingEnabled,
             webSearchEnabled = false,
-            maxTokens = settings.maxTokens.coerceAtMost(4096),
+            maxTokens = settings.maxTokens.coerceAtMost(8192),
             systemPrompt = sysPrompt
         )
         val history = mutableListOf(
@@ -63,25 +127,37 @@ object SubagentRunner {
         )
 
         var lastAnswer = ""
+        var totalAttempts = 0
+        var safStepsTotal = 0
         for (round in 0 until MAX_SUBAGENT_ROUNDS) {
             val buf = StringBuilder()
             var streamErr = ""
-            try {
-                DeepSeekApi.chatStream(
-                    settings = subSettings,
-                    history = history,
-                    continuation = false
-                ).collect { ev ->
-                    when (ev) {
-                        is StreamEvent.Content -> buf.append(ev.delta)
-                        is StreamEvent.Error -> streamErr = ev.msg
-                        else -> {}
+            onStep("запрос модели", safStepsTotal, totalAttempts)
+            var attempt = 0
+            while (attempt < SUBAGENT_RETRIES) {
+                totalAttempts++
+                buf.setLength(0)
+                streamErr = ""
+                try {
+                    DeepSeekApi.chatStream(
+                        settings = subSettings,
+                        history = history,
+                        continuation = false
+                    ).collect { ev ->
+                        when (ev) {
+                            is StreamEvent.Content -> buf.append(ev.delta)
+                            is StreamEvent.Error -> streamErr = ev.msg
+                            else -> {}
+                        }
                     }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (e: Exception) {
+                    streamErr = e.message ?: e.javaClass.simpleName
                 }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                streamErr = e.message ?: e.javaClass.simpleName
+                if (buf.isNotBlank() || !isTransientStreamError(streamErr)) break
+                attempt++
+                if (attempt < SUBAGENT_RETRIES) kotlinx.coroutines.delay(1500L)
             }
 
             val raw = buf.toString().trim()
@@ -94,6 +170,10 @@ object SubagentRunner {
             val readOps = if (safReady) ProjectFs.extractReadOps(raw) else emptyList()
             val cleaned = ProjectFs.stripReadTags(raw, "").trim()
             if (cleaned.isNotBlank()) lastAnswer = cleaned
+            if (readOps.isNotEmpty()) {
+                safStepsTotal += readOps.size
+                onStep("читает SAF (${readOps.size} опер.)", safStepsTotal, totalAttempts)
+            }
 
             if (readOps.isEmpty() || round == MAX_SUBAGENT_ROUNDS - 1) {
                 return (cleaned.ifBlank { lastAnswer.ifBlank { raw } }).take(MAX_SUBAGENT_REPORT_CHARS)
