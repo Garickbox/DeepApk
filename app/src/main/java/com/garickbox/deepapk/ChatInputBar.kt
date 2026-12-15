@@ -123,35 +123,7 @@ internal fun ChatInputBar(
             fontSizeSp = 15f,
             lineHeightSp = 21f,
             maxLines = 6,
-            cursorColor = DeepSeekBlue,
-            decorationBox = { inner ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    inner()
-                    if (streaming) {
-                        if (input.isNotBlank()) {
-                            IconButton(
-                                onClick = onSteer,
-                                modifier = Modifier.size(36.dp),
-                                contentDescription = "Уточнить на лету"
-                            ) {
-                                Icon(Icons.Default.Edit, contentDescription = "Steer", tint = MaterialTheme.colorScheme.secondary)
-                            }
-                        } else {
-                            IconButton(
-                                onClick = onStop,
-                                modifier = Modifier.size(36.dp),
-                                contentDescription = "Остановить"
-                            ) {
-                                Icon(Icons.Default.Stop, contentDescription = "Stop", tint = MaterialTheme.colorScheme.error)
-                            }
-                        }
-                    }
-                }
-            }
+            cursorColor = DeepSeekBlue
         )
 
         Spacer(Modifier.height(12.dp))
