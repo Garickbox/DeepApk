@@ -47,4 +47,23 @@ class AgentFleetStateTest {
         assertTrue(text.contains("факты"))
         assertFalse(text.contains("scout2"))
     }
+
+    @Test
+    fun upsert_by_id_not_by_name() {
+        val a = AgentFleet.started(1, "scout", "scout", "t", now = 1000L)
+        val b = AgentFleet.started(2, "scout", "scout", "t", now = 1000L)
+        val list = AgentFleet.upsert(AgentFleet.upsert(emptyList(), a), b)
+        assertEquals(2, list.size)
+    }
+
+    @Test
+    fun finished_preserves_attempts_safsteps_and_model() {
+        val w = AgentFleet.started(7, "s", "scout", "t", now = 1000L, model = "m1").copy(attempts = 3, safSteps = 5)
+        val f = AgentFleet.finished(w, FleetWorkerStatus.DONE, "ok", now = 2000L)
+        assertEquals(3, f.attempts)
+        assertEquals(5, f.safSteps)
+        assertEquals("m1", f.model)
+        val f2 = AgentFleet.finished(w, FleetWorkerStatus.DONE, "ok", model = "m2", now = 2000L)
+        assertEquals("m2", f2.model)
+    }
 }

@@ -35,9 +35,9 @@ data class PromptPreset(
 object PresetStore {
     private val lock = Any()
     private const val PREF_NAME = "deepapk_presets_meta"
-    private const val CURRENT_VER = 29
+    private const val CURRENT_VER = 30
     internal const val RESET_LEARNED_BELOW_VER = 27
-    private val CORE_IDS = setOf("default", "termux", "docx_report", "deepapk_dev")
+    private val CORE_IDS = setOf("default", "termux", "docx_report", "deepapk_dev", "self_improve")
     private val REMOVED_BUILTIN_IDS = setOf("patch_dev", "writer", "study", "translator", "concise")
 
     internal fun shouldResetLearnedOnUpgrade(savedVer: Int): Boolean = savedVer < RESET_LEARNED_BELOW_VER
@@ -84,6 +84,13 @@ object PresetStore {
             name = "DeepApk Dev",
             emoji = "🛠",
             prompt = readSkillAsset(ctx, "deepapk_dev.md", "Инженер разработки DeepApk (Termux + SAF)."),
+            isBuiltIn = true
+        ),
+        PromptPreset(
+            id = "self_improve",
+            name = "Вечное улучшение",
+            emoji = "♾",
+            prompt = readSkillAsset(ctx, "self_improve.md", "Автономный инженер развития DeepApk: один запуск — один пункт IMPROVE_BACKLOG.md, Termux-слой не ломать."),
             isBuiltIn = true
         )
     )

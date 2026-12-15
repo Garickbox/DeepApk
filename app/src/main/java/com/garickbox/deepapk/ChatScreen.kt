@@ -177,6 +177,13 @@ fun ChatScreen(
     var showFleetDialog by remember { mutableStateOf(false) }
     var fleetWorkers by remember { mutableStateOf<List<FleetWorkerState>>(emptyList()) }
     var fleetContext by remember { mutableStateOf<FleetContextSnapshot?>(null) }
+    // P3/P6/P7/P10: сессионное состояние компакции, боковых вопросов и диагностики
+    var compactionSummary by remember(activeSessionId) { mutableStateOf("") }
+    var compactionCoveredCount by remember(activeSessionId) { mutableStateOf(0) }
+    var compactingNow by remember { mutableStateOf(false) }
+    var sideQuestions by remember(activeSessionId) { mutableStateOf<List<SideQuestion>>(emptyList()) }
+    var doctorChecks by remember { mutableStateOf<List<DoctorCheck>>(emptyList()) }
+    var showDocxSetupDialog by remember { mutableStateOf(false) }
     var activeTaskPlan by remember(activeSessionId) { mutableStateOf<TaskPlan?>(TaskPlanStore.load(ctx, activeSessionId)) }
     var taskPlanExpanded by remember(activeSessionId) { mutableStateOf(false) }
     var showOcrBaseDialog by remember { mutableStateOf(false) }
@@ -399,11 +406,8 @@ fun ChatScreen(
         } else {
             messages.dropLast(1)
         }
-        val ctxLimitChars = ModelCatalog.resolveCaps(settings.provider, settings.activeModelLabel()).contextLength
-            .takeIf { it > 0L }?.let { (it * 2L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() }
-        val sysCharsApprox = settings.systemPrompt.length + 20_000
-        val historyBudget = resolveHistoryBudgetChars(ctxLimitChars, sysCharsApprox)
-        var historySlice = capHistory(shrinkStaleToolOutputs(rawHistory), historyBudget)
+        // P2: бюджет считаем один раз внутри стрима — по реальной модели и статичному префиксу (P1)
+        var historySlice: List<Message> = rawHistory
         if (continueTargetIdx != null) {
             messages[targetIdx] = messages[targetIdx].copy(truncated = false)
         }
@@ -437,6 +441,10 @@ fun ChatScreen(
             }
 
             val activePreset = presets.firstOrNull { it.id == activePresetId } ?: presets.first()
+            // P1: статичный префикс (пресет + learnedSkill + skill_save) стабилен между ходами —
+            // так prefix-cache реально работает. Динамический хвост (SAF/Termux-статусы, доп. инструкции)
+            // уходит отдельным последним сообщением только в локальную копию запроса (requestHistory).
+            val staticSystem = activePreset.buildSystemPrompt("")
             val extraGlobal = if (settings.systemPrompt.trim() == AppSettings.DEFAULT_SYSTEM_PROMPT.trim()) "" else settings.systemPrompt.trim()
             val canAutoTermux = projectAutoTermux && TermuxBridge.hasRunPermission(ctx)
             val fsAdd = when {
@@ -445,19 +453,82 @@ fun ChatScreen(
                 else -> ""
             }
             val combinedExtra = listOf(extraGlobal, fsAdd).filter { it.isNotBlank() }.joinToString("\n\n")
-            val effectiveSettings = settings.copy(systemPrompt = activePreset.buildSystemPrompt(combinedExtra))
-            val realCtxChars = ModelCatalog.resolveCaps(settings.provider, settings.activeModelLabel()).contextLength
-                .takeIf { it > 0L }?.let { (it * 2L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() }
-            historySlice = capHistory(
-                shrinkStaleToolOutputs(rawHistory),
-                resolveHistoryBudgetChars(realCtxChars, effectiveSettings.systemPrompt.length)
-            )
+            val effectiveSettings = settings.copy(systemPrompt = staticSystem)
+            // P2: один честный бюджет по реальной модели и длине статичного префикса
+            val ctxTokens = ModelCatalog.resolveCaps(settings.provider, settings.activeModelLabel()).contextLength.takeIf { it > 0L }
+            val historyBudget = resolveHistoryBudgetChars(ctxTokens, staticSystem.length, effectiveSettings.maxTokens)
+            // P3: авто-компакция со summary. Покрытые сообщения храним счётчиком: повторная
+            // компакция без новых сообщений не запускается, префикс между ходами стабилен.
+            if (continueTargetIdx != null && compactionCoveredCount > continueTargetIdx) {
+                compactionSummary = ""
+                compactionCoveredCount = 0
+            }
+            var baseHistory: List<Message> = rawHistory
+            if (compactionSummary.isNotBlank()) {
+                baseHistory = listOf(ContextHygiene.makeSummaryMessage(compactionSummary)) +
+                    rawHistory.drop(compactionCoveredCount.coerceIn(0, rawHistory.size))
+            }
+            var compactedThisTurn = false
+            val baseChars = baseHistory.sumOf { it.content.length }
+            if (!compactingNow && ContextHygiene.needsCompaction(baseChars, historyBudget)) {
+                compactingNow = true
+                try {
+                    val tailBudget = (historyBudget * 55 / 100).coerceAtLeast(1)
+                    val tail = ContextHygiene.retainedTail(baseHistory, tailBudget)
+                    val olderAll = baseHistory.drop(baseHistory.size - tail.size)
+                    val older = if (olderAll.firstOrNull()?.content?.startsWith(ContextHygiene.COMPACTION_PREFIX) == true) olderAll.drop(1) else olderAll
+                    val transcript = ContextHygiene.buildCompactionTranscript(
+                        (if (compactionSummary.isNotBlank()) listOf(Message(role = "user", content = compactionSummary)) else emptyList()) + older
+                    )
+                    if (transcript.isNotBlank()) {
+                        val summarySettings = effectiveSettings.copy(
+                            systemPrompt = "Ты сжимаешь историю диалога в краткую выжимку фактов, решений и договорённостей для продолжения работы. Без рассуждений, только итог.",
+                            thinkingEnabled = false,
+                            webSearchEnabled = false,
+                            maxTokens = minOf(effectiveSettings.maxTokens, 4096)
+                        )
+                        val sb = StringBuilder()
+                        val completed = kotlinx.coroutines.withTimeoutOrNull(90_000L) {
+                            DeepSeekApi.chatStream(
+                                settings = summarySettings,
+                                history = listOf(Message(role = "user", content = "Сожми историю диалога:\n\n$transcript")),
+                                continuation = false,
+                                cacheKey = activeSessionId
+                            ).collect { ev -> if (ev is StreamEvent.Content) sb.append(ev.delta) }
+                            true
+                        }
+                        val summary = sb.toString().trim()
+                        if (completed == true && summary.isNotBlank()) {
+                            compactionSummary = summary
+                            compactionCoveredCount = (rawHistory.size - tail.size).coerceAtLeast(0)
+                            // shrink устаревших tool-выводов — только здесь, один раз при создании нового префикса
+                            baseHistory = listOf(ContextHygiene.makeSummaryMessage(summary)) + shrinkStaleToolOutputs(tail)
+                            compactedThisTurn = true
+                            safStatus = "🧹 Контекст сжат авто-компакцией"
+                        }
+                    }
+                } catch (_: CancellationException) {
+                    // отмену не глотаем молча: ниже collect основного стрима честно получит CancellationException
+                    // и сработает обычный finally-путь сброса streaming
+                } catch (_: Exception) {
+                    // компакция не удалась — ниже обычный аварийный capHistory
+                } finally {
+                    compactingNow = false
+                }
+            }
+            historySlice = if (compactedThisTurn) baseHistory else capHistory(baseHistory, historyBudget)
             fleetContext = FleetContextSnapshot(
-                systemChars = effectiveSettings.systemPrompt.length,
+                systemChars = staticSystem.length,
+                dynamicChars = combinedExtra.length,
                 historyChars = historySlice.sumOf { it.content.length },
                 attachmentsChars = historySlice.sumOf { m -> m.images.sumOf { img -> img.toString().length } },
                 usage = fleetContext?.usage.orEmpty()
             )
+            // P1: динамический хвост — только локальная копия запроса; в messages/ChatStore не пишется
+            val requestBase = if (continueTargetIdx != null && historySlice.lastOrNull()?.role == "assistant") historySlice.dropLast(1) else historySlice
+            val requestHistory = if (combinedExtra.isNotBlank()) {
+                requestBase + Message(role = "user", content = "[Служебные подсказки текущего хода — не повторяй их дословно пользователю]\n$combinedExtra")
+            } else requestBase
             val fbHasImages = historySlice.any { it.images.isNotEmpty() }
             val fbCur = effectiveSettings.activeModelLabel()
             val fbPoolSrc = ModelsApi.loadCached(ctx, effectiveSettings.provider).ifEmpty { ModelCatalog.modelsFor(effectiveSettings.provider) }
@@ -474,8 +545,9 @@ fun ChatScreen(
                 var fbGotOutput = false; if (fbModel != fbCur) safStatus = "⚡ Модель занята / отказала, пробую резерв: $fbModel..."
                 DeepSeekApi.chatStream(
                     settings = effectiveSettings.withActiveModel(fbModel),
-                    history = historySlice,
-                    continuation = continueTargetIdx != null
+                    history = requestHistory,
+                    continuation = continueTargetIdx != null,
+                    cacheKey = activeSessionId
                 ).collect { ev ->
                     when (ev) {
                         is StreamEvent.Reasoning -> {
@@ -501,7 +573,7 @@ fun ChatScreen(
                                     usage = (if (ev.usage.isNotBlank()) ev.usage else cur.usage) + if (fbUsedModel != fbCur) " · fallback: $fbUsedModel" else "",
                                     truncated = ev.truncated
                                 )
-                                fleetContext = (fleetContext ?: FleetContextSnapshot(0, 0, 0)).copy(
+                                fleetContext = (fleetContext ?: FleetContextSnapshot(0, 0, 0, 0)).copy(
                                     usage = if (ev.usage.isNotBlank()) ev.usage else cur.usage
                                 )
                             }
@@ -548,6 +620,7 @@ fun ChatScreen(
                 val lastContent = last?.content.orEmpty()
                 val feedbackParts = mutableListOf<String>()
                 var writeFailed = false
+                var loopGuardTriggered = false
                 val hasOps = ProjectFs.extractWriteOps(lastContent).isNotEmpty() ||
                     ProjectFs.extractReadOps(lastContent).isNotEmpty() ||
                     extractTermuxCmds(lastContent).isNotEmpty() ||
@@ -577,6 +650,7 @@ fun ChatScreen(
                     val loopSig = detectRepeatedToolLoop(messages)?.takeIf { toolCallSignature(last.content) == it }
                     if (loopSig != null) {
                         error = "⚠️ Повторяющийся вызов инструмента остановлен защитой от циклов. Напиши «продолжай» с уточнением, что изменить."
+                        loopGuardTriggered = true
                         feedbackParts.add("[LOOP GUARD] Тот же вызов инструмента повторяется несколько раз подряд. Не повторяй его — измени подход или заверщи работу итогом без тегов.")
                     }
                     val writeOps = ProjectFs.extractWriteOps(last.content)
@@ -703,7 +777,12 @@ fun ChatScreen(
                 persistCurrentSession()
                 streaming = false
                 streamJob = null
-                if (feedbackParts.isNotEmpty() && !cancelRequested) {
+                if (loopGuardTriggered) {
+                    // P5: в AUTO-цикл не входим — feedback кладём сообщением в историю, теги этого ответа не исполнялись
+                    messages.add(Message(role = "user", content = feedbackParts.joinToString("\n")))
+                    persistCurrentSession()
+                    safStatus = "🛑 Защита от циклов: повторный вызов остановлен"
+                } else if (feedbackParts.isNotEmpty() && !cancelRequested) {
                     safStatus = "Отправляю результат ИИ…"
                     var steeringMsg = ""
                     if (pendingSteering.isNotBlank()) {
@@ -797,6 +876,15 @@ fun ChatScreen(
     fun sendCurrentInput() {
         val typed = input.trim()
         if (typed.isEmpty() && attachments.isEmpty()) return
+        // P6: /btw — отдельный одноходовой боковой вопрос; не трогает pendingSteering и идущий стрим
+        if (typed.startsWith("/btw ")) {
+            val question = typed.removePrefix("/btw ").trim()
+            input = ""
+            keyboardController?.hide()
+            focusManager.clearFocus()
+            if (question.isNotBlank()) runSideQuestion(question)
+            return
+        }
         keyboardController?.hide()
         focusManager.clearFocus()
 
@@ -834,6 +922,67 @@ fun ChatScreen(
         messages.add(Message(role = "user", content = payload, images = msgImages))
         persistCurrentSession()
         startStream(scrollAnchorIdx = messages.size - 1)
+    }
+
+    /** P6: одноходой запрос /btw — web search выключен, thinking как у основной модели, инструменты не исполняются. */
+    fun runSideQuestion(question: String) {
+        val shortContext = messages.filter { (it.role == "user" || it.role == "assistant") && it.content.isNotBlank() }.takeLast(6)
+        val sideSettings = settings.copy(webSearchEnabled = false)
+        scope.launch {
+            val sb = StringBuilder()
+            var failure: String? = null
+            try {
+                DeepSeekApi.chatStream(
+                    settings = sideSettings,
+                    history = shortContext + Message(role = "user", content = "[Боковой вопрос /btw]\n$question"),
+                    continuation = false,
+                    cacheKey = activeSessionId
+                ).collect { ev ->
+                    when (ev) {
+                        is StreamEvent.Content -> sb.append(ev.delta)
+                        is StreamEvent.Error -> failure = ev.msg
+                        else -> Unit
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                failure = e.message ?: "ошибка"
+            }
+            val answer = sb.toString().trim().ifBlank { failure?.let { "Ошибка: $it" } ?: "Пустой ответ" }
+            sideQuestions = (sideQuestions + SideQuestion(question = question, answer = answer, atMs = System.currentTimeMillis())).takeLast(20)
+        }
+    }
+
+    /** P7: read-only диагностика для вкладки «Контекст» пульта Fleet. Во время стрима — только сохранённый снимок. */
+    fun runDoctor() {
+        val duringStream = streaming
+        scope.launch {
+            val caps = ModelCatalog.resolveCaps(settings.provider, settings.activeModelLabel())
+            doctorChecks = if (duringStream) {
+                DoctorChecks.build(
+                    safReady = null,
+                    termuxPermission = null,
+                    modelLabel = settings.activeModelLabel(),
+                    contextKnown = caps.contextLength > 0L,
+                    keyPresent = settings.hasKey(),
+                    checkpoints = null,
+                    cachePct = fleetContext?.let { AgentFleet.cachePercent(it.usage) }
+                )
+            } else {
+                withContext(Dispatchers.IO) {
+                    DoctorChecks.build(
+                        safReady = ProjectFs.isReady(ctx),
+                        termuxPermission = TermuxBridge.hasRunPermission(ctx),
+                        modelLabel = settings.activeModelLabel(),
+                        contextKnown = caps.contextLength > 0L,
+                        keyPresent = settings.hasKey(),
+                        checkpoints = ProjectFs.listBackups(ctx).size,
+                        cachePct = fleetContext?.let { AgentFleet.cachePercent(it.usage) }
+                    )
+                }
+            }
+        }
     }
 
     fun startTermuxRunner(overrideState: TermuxRunnerState? = null) {
@@ -1327,7 +1476,9 @@ fun ChatScreen(
                         streamJob?.cancel()
                     },
                     onSend = { sendCurrentInput() },
-                    onSteer = { sendCurrentInput() }
+                    onSteer = { sendCurrentInput() },
+                    onOpenSkills = { showPresetsDialog = true },
+                    onOpenDocx = { showDocxSetupDialog = true }
                 )
             }
         }
@@ -1370,6 +1521,15 @@ fun ChatScreen(
                 persistCurrentSession()
                 startStream(scrollAnchorIdx = messages.size - 1)
             },
+            sideQuestions = sideQuestions,
+            onInsertSideQuestion = { sq ->
+                showFleetDialog = false
+                messages.add(Message(role = "user", content = "[Боковой вопрос /btw] ${sq.question}\n[Ответ]\n${sq.answer}"))
+                persistCurrentSession()
+                startStream(scrollAnchorIdx = messages.size - 1)
+            },
+            doctorChecks = doctorChecks,
+            onRunDoctor = { runDoctor() },
             onRollbackTo = { backupId ->
                 showFleetDialog = false
                 scope.launch {
@@ -1377,6 +1537,21 @@ fun ChatScreen(
                     if (res.ok) RepoMapCache.invalidate()
                     Toast.makeText(ctx, res.message, Toast.LENGTH_SHORT).show()
                 }
+            }
+        )
+    }
+
+    if (showDocxSetupDialog) {
+        DocxSetupDialog(
+            isDark = isDark,
+            busy = streaming,
+            onDismiss = { showDocxSetupDialog = false },
+            onCreate = { text ->
+                showDocxSetupDialog = false
+                setChatPreset("docx_report")
+                messages.add(Message(role = "user", content = text))
+                persistCurrentSession()
+                startStream(scrollAnchorIdx = messages.size - 1)
             }
         )
     }

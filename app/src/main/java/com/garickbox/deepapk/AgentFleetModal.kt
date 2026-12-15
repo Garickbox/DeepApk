@@ -64,6 +64,10 @@ internal fun AgentFleetModal(
     onDismiss: () -> Unit,
     onManualRun: (String, String) -> Unit,
     onInsertToContext: (FleetWorkerState) -> Unit,
+    sideQuestions: List<SideQuestion> = emptyList(),
+    onInsertSideQuestion: (SideQuestion) -> Unit = {},
+    doctorChecks: List<DoctorCheck> = emptyList(),
+    onRunDoctor: () -> Unit = {},
     onRollbackTo: (String) -> Unit
 ) {
     var tab by remember { mutableStateOf(FleetTab.WORKERS) }
@@ -201,7 +205,7 @@ internal fun AgentFleetModal(
                                                 Column(Modifier.weight(1f)) {
                                                     Text("${w.name} · ${w.role}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                     Text(
-                                                        "${AgentFleet.statusLabel(w.status)} · ${AgentFleet.formatDuration(AgentFleet.durationMs(w, now))} · SAF-шагов: ${w.safSteps}" + if (w.model.isNotBlank()) " · ${w.model}" else "",
+                                                        "${AgentFleet.statusLabel(w.status)} · ${AgentFleet.formatDuration(AgentFleet.durationMs(w, now))} · SAF-шагов: ${w.safSteps} · попыток: ${w.attempts}" + if (w.model.isNotBlank()) " · ${w.model}" else "",
                                                         fontSize = 11.sp, color = Color(0xFF8A8F98), maxLines = 1, overflow = TextOverflow.Ellipsis
                                                     )
                                                 }
@@ -237,6 +241,27 @@ internal fun AgentFleetModal(
                                             if (expanded && w.report.isNotBlank()) {
                                                 Spacer(Modifier.height(6.dp))
                                                 Text(w.report, fontSize = 11.5.sp, lineHeight = 16.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text("Боковые вопросы (/btw)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            if (sideQuestions.isEmpty()) {
+                                Text("Нет боковых вопросов. Напиши /btw вопрос в чат — ответ придёт сюда и не помешает текущему стриму.", fontSize = 12.sp, color = Color(0xFF8A8F98))
+                            } else {
+                                sideQuestions.asReversed().forEach { sq ->
+                                    Surface(shape = RoundedCornerShape(12.dp), color = cardBg, modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(10.dp)) {
+                                            Text("❓ ${sq.question}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(sq.answer, fontSize = 11.5.sp, lineHeight = 16.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                                            Spacer(Modifier.height(6.dp))
+                                            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                                                TextButton(onClick = { onInsertSideQuestion(sq) }) {
+                                                    Text("➕ В контекст", fontSize = 12.sp)
+                                                }
                                             }
                                         }
                                     }
@@ -294,14 +319,18 @@ internal fun AgentFleetModal(
                     }
 
                     FleetTab.CONTEXT -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(
+                            modifier = Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             if (context == null) {
                                 Text(
                                     "Снимок контекста появится после первой отправки в этой сессии.",
                                     fontSize = 13.sp, color = Color(0xFF8A8F98)
                                 )
                             } else {
-                                FleetContextRow("Системный промпт", "${context.systemChars} симв.")
+                                FleetContextRow("Системный промпт (статичный, кэшируется)", "${context.systemChars} симв.")
+                                FleetContextRow("Динамический хвост (не в истории)", "${context.dynamicChars} симв.")
                                 FleetContextRow("История (после сжатия)", "${context.historyChars} симв.")
                                 FleetContextRow("Вложения", "${context.attachmentsChars} симв.")
                                 FleetContextRow("Всего", "${context.totalChars} симв.")
@@ -312,6 +341,28 @@ internal fun AgentFleetModal(
                                     Spacer(Modifier.height(4.dp))
                                     Text("Последний usage:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     Text(context.usage, fontSize = 11.5.sp, color = Color(0xFF8A8F98))
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text("Диагностика", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            OutlinedButton(onClick = onRunDoctor, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
+                                Text("🩺 Запустить проверку (read-only)", fontSize = 12.5.sp)
+                            }
+                            if (doctorChecks.isEmpty()) {
+                                Text("Проверяет SAF, Termux-разрешение, модель, ключ, чекпоинты и кэш префикса. Во время стрима — только сохранённый снимок.", fontSize = 12.sp, color = Color(0xFF8A8F98))
+                            } else {
+                                doctorChecks.forEach { chk ->
+                                    val mark = when (chk.status) {
+                                        DoctorStatus.OK -> "✓"
+                                        DoctorStatus.WARN -> "⚠"
+                                        DoctorStatus.ERROR -> "✗"
+                                    }
+                                    val markColor = when (chk.status) {
+                                        DoctorStatus.OK -> Color(0xFF43A047)
+                                        DoctorStatus.WARN -> Color(0xFFFB8C00)
+                                        DoctorStatus.ERROR -> Color(0xFFE53935)
+                                    }
+                                    Text("$mark ${chk.name}: ${chk.detail}", fontSize = 12.5.sp, color = markColor)
                                 }
                             }
                         }

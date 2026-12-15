@@ -55,7 +55,9 @@ internal fun ChatInputBar(
     onPickFile: () -> Unit,
     onStop: () -> Unit,
     onSend: () -> Unit,
-    onSteer: () -> Unit
+    onSteer: () -> Unit,
+    onOpenSkills: () -> Unit = {},
+    onOpenDocx: () -> Unit = {}
 ) {
     val cardBg = if (isDark) Color(0xFF1A1C22) else Color(0xFFFFFFFF)
     val cardBorder = if (isDark) Color(0xFF2D3139) else Color(0xFFE6E8EE)
@@ -131,22 +133,41 @@ internal fun ChatInputBar(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ModePill(
-                label = "⚛ Рассуждение",
-                active = settings.thinkingEnabled,
-                isDark = isDark,
-                onClick = onToggleThinking
-            )
-            if (settings.provider in listOf("deepseek", "gemini")) {
+            Row(
+                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ModePill(
+                    label = "⚛ Рассуждение",
+                    active = settings.thinkingEnabled,
+                    isDark = isDark,
+                    onClick = onToggleThinking
+                )
+                if (settings.provider in listOf("deepseek", "gemini")) {
+                    Spacer(Modifier.width(8.dp))
+                    ModePill(
+                        label = "🌐 Поиск",
+                        active = settings.webSearchEnabled,
+                        isDark = isDark,
+                        onClick = onToggleSearch
+                    )
+                }
                 Spacer(Modifier.width(8.dp))
                 ModePill(
-                    label = "🌐 Поиск",
-                    active = settings.webSearchEnabled,
+                    label = "🧠 Навыки",
+                    active = false,
                     isDark = isDark,
-                    onClick = onToggleSearch
+                    onClick = onOpenSkills
+                )
+                Spacer(Modifier.width(8.dp))
+                ModePill(
+                    label = "📄 DOCX",
+                    active = false,
+                    isDark = isDark,
+                    onClick = onOpenDocx
                 )
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
 
             Box {
                 Box(

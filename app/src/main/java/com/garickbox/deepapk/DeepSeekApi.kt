@@ -69,7 +69,8 @@ object DeepSeekApi {
     fun chatStream(
         settings: AppSettings,
         history: List<Message>,
-        continuation: Boolean = false
+        continuation: Boolean = false,
+        cacheKey: String = ""
     ): Flow<StreamEvent> = callbackFlow {
         var callRef: Call? = null
         val prepared = history
@@ -78,9 +79,9 @@ object DeepSeekApi {
         if (continuation) prepared.add(Message(role = "user", content = if (prepared.lastOrNull()?.content == "[обрыв]") "Рассуждения оборвались. Сразу выдай ответ." else "Продолжи с места обрыва."))
         callRef = when (settings.provider) {
             "gemini" -> streamGemini(settings, prepared)
-            "custom" -> { val b = settings.customBaseUrl.trim().trimEnd('/'); streamOpenAiCompat(settings, prepared, if (b.endsWith("/chat/completions")) b else "$b/chat/completions", settings.customApiKey, settings.customModel, false) }
-            "kilo" -> streamOpenAiCompat(settings, prepared, "https://ai-gateway.kilo.ai/api/v1/chat/completions", settings.kiloApiKey.trim().ifBlank { "anonymous" }, settings.kiloModel, false)
-            else -> streamOpenAiCompat(settings, prepared, "https://api.deepseek.com/chat/completions", settings.apiKey, settings.model, true)
+            "custom" -> { val b = settings.customBaseUrl.trim().trimEnd('/'); streamOpenAiCompat(settings, prepared, if (b.endsWith("/chat/completions")) b else "$b/chat/completions", settings.customApiKey, settings.customModel, false, cacheKey) }
+            "kilo" -> streamOpenAiCompat(settings, prepared, "https://ai-gateway.kilo.ai/api/v1/chat/completions", settings.kiloApiKey.trim().ifBlank { "anonymous" }, settings.kiloModel, false, cacheKey)
+            else -> streamOpenAiCompat(settings, prepared, "https://api.deepseek.com/chat/completions", settings.apiKey, settings.model, true, cacheKey)
         }
         close()
         awaitClose { callRef?.cancel() }
@@ -88,7 +89,7 @@ object DeepSeekApi {
 
     private fun ProducerScope<StreamEvent>.streamOpenAiCompat(
         settings: AppSettings, history: List<Message>, endpointUrl: String,
-        rawKey: String, modelName: String, isDirect: Boolean
+        rawKey: String, modelName: String, isDirect: Boolean, cacheKey: String = ""
     ): Call? {
         val key = rawKey.trim()
         if (key.isBlank()) { trySend(StreamEvent.Error("Не задан API-ключ (${settings.providerLabel()})")); return null }
@@ -127,6 +128,8 @@ object DeepSeekApi {
                     sentThinking = true
                 }
                 if (!sentThinking) r.put("temperature", settings.temperature.toDouble())
+                // P1: prompt_cache_key только для api.openai.com / openrouter.ai (см. PromptCachePolicy)
+                PromptCachePolicy.cacheKeyFor(endpointUrl, cacheKey)?.let { ck -> r.put("prompt_cache_key", ck) }
                 r
             }
         if (isDirect && settings.webSearchEnabled) root.put("tools", JSONArray().put(JSONObject().put("type", "deepseek_web_search")).put(JSONObject().put("type", "deepseek_read_url")))

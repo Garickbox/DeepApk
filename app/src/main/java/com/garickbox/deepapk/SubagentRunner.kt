@@ -7,6 +7,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
@@ -37,14 +39,17 @@ object SubagentRunner {
         onStatus("🤖 Субагенты (0/${tasks.size})…")
 
         return coroutineScope {
+            val semaphore = Semaphore(3)
             val results = tasks.mapIndexed { idx, task ->
                 async(Dispatchers.IO) {
+                  semaphore.withPermit {
                     var current = AgentFleet.started(
                         id = baseId + idx,
                         name = task.name,
                         role = task.role,
                         task = task.task,
-                        now = System.currentTimeMillis()
+                        now = System.currentTimeMillis(),
+                        model = runCatching { settings.activeModelLabel() }.getOrDefault("")
                     )
                     withContext(Dispatchers.Main) { onWorker(current) }
                     var timedOut = false
@@ -93,13 +98,14 @@ object SubagentRunner {
                         onStatus("🤖 Субагенты ($done/${tasks.size})…")
                     }
                     "### [${idx + 1}] ${task.name} (role=${task.role})\n${finished.report}"
+                  }
                 }
             }.awaitAll()
             results.joinToString("\n\n")
         }
     }
 
-    private fun isTransientStreamError(err: String): Boolean {
+    internal fun isTransientStreamError(err: String): Boolean {
         if (err.isBlank()) return false
         val low = err.lowercase()
         return low.contains("timeout") || low.contains("timed out") || low.contains("429") ||
@@ -132,10 +138,10 @@ object SubagentRunner {
         for (round in 0 until MAX_SUBAGENT_ROUNDS) {
             val buf = StringBuilder()
             var streamErr = ""
-            onStep("запрос модели", safStepsTotal, totalAttempts)
             var attempt = 0
             while (attempt < SUBAGENT_RETRIES) {
                 totalAttempts++
+                onStep("запрос модели (попытка $totalAttempts)", safStepsTotal, totalAttempts)
                 buf.setLength(0)
                 streamErr = ""
                 try {

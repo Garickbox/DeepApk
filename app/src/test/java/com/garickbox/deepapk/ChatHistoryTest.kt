@@ -130,4 +130,24 @@ class ChatHistoryTest {
             )
         )
     }
+
+    @Test fun capHistory_keeps_anchor_and_last() {
+        val msgs = listOf(
+            msg("system", "SYS"),
+            msg("user", "a".repeat(100)),
+            msg("assistant", "b".repeat(100)),
+            msg("user", "c".repeat(100)),
+            msg("assistant", "TAIL")
+        )
+        val r = capHistory(msgs, maxChars = 250)
+        assertEquals("SYS", r.first().content)
+        assertEquals("TAIL", r.last().content)
+        assertTrue(r.any { it.content.contains("пропущено") })
+    }
+
+    @Test fun capHistory_no_marker_when_nothing_dropped() {
+        val msgs = listOf(msg("user", "коротко"), msg("assistant", "тоже коротко"))
+        val r = capHistory(msgs, maxChars = 500)
+        assertFalse(r.any { it.content.contains("пропущено") })
+    }
 }

@@ -74,4 +74,21 @@ class SubagentRunnerTest {
         assertTrue(stripped.contains("before"))
         assertTrue(stripped.contains("after"))
     }
+
+    @Test
+    fun transient_errors_are_retried() {
+        assertTrue(SubagentRunner.isTransientStreamError("HTTP 429 Too Many Requests"))
+        assertTrue(SubagentRunner.isTransientStreamError("read timeout"))
+        assertTrue(SubagentRunner.isTransientStreamError("Connection reset by peer"))
+        assertTrue(SubagentRunner.isTransientStreamError("503 Service Unavailable"))
+        assertTrue(SubagentRunner.isTransientStreamError("502 Bad Gateway"))
+    }
+
+    @Test
+    fun non_transient_errors_are_not_retried() {
+        assertFalse(SubagentRunner.isTransientStreamError(""))
+        assertFalse(SubagentRunner.isTransientStreamError("HTTP 401 Unauthorized"))
+        assertFalse(SubagentRunner.isTransientStreamError("cancelled"))
+        assertFalse(SubagentRunner.isTransientStreamError("400 Bad Request"))
+    }
 }

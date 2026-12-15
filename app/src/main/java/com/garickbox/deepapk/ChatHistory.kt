@@ -98,16 +98,19 @@ internal fun shouldTriggerAutoNudge(
 }
 
 /**
- * Умный бюджет истории под размер контекста модели (в символах).
- * Резервируем ответ (~32K симв.) и запас 10% контекста; пол — 32K, потолок — 1M.
- * При неизвестном контексте возвращаем прежний MAX_HISTORY_CHARS (поведение без изменений).
+ * Умный бюджет истории под размер контекста модели (в символах), P2.
+ * contextChars = токены * 2 (консервативно для русского текста, кода и tool-вывода);
+ * резерв ответа = min(maxOutputTokens * 2, 32K); safety = 10% контекста;
+ * бюджет = contextChars - systemChars - резерв - safety. Пол — 32K, потолок — 1M.
+ * Неизвестный лимит (null/0) → прежний MAX_HISTORY_CHARS (поведение без изменений).
  */
-internal fun resolveHistoryBudgetChars(contextLimitChars: Int?, systemChars: Int): Int {
-    val ctx = contextLimitChars?.takeIf { it > 0 } ?: return MAX_HISTORY_CHARS
-    val outputReserve = 32_768
-    val safety = ctx / 10
-    val budget = ctx - systemChars.coerceAtLeast(0) - outputReserve - safety
-    return budget.coerceIn(32_000, 1_000_000)
+internal fun resolveHistoryBudgetChars(contextLengthTokens: Long?, systemChars: Int, maxOutputTokens: Int = 32_768): Int {
+    val tokens = contextLengthTokens?.takeIf { it > 0L } ?: return MAX_HISTORY_CHARS
+    val ctxChars = (tokens * 2L).coerceAtMost(4_000_000_000L)
+    val outputReserve = minOf(maxOutputTokens.coerceAtLeast(0) * 2L, 32_768L)
+    val safety = ctxChars / 10L
+    val budget = ctxChars - systemChars.coerceAtLeast(0) - outputReserve - safety
+    return budget.coerceIn(32_000L, 1_000_000L).toInt()
 }
 
 /** Сигнатура tool-вызова для защиты от циклов: тип тега + начало сниппета (путь/команда). */

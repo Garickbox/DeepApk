@@ -26,13 +26,21 @@ data class FleetWorkerState(
 
 internal data class FleetContextSnapshot(
     val systemChars: Int,
+    val dynamicChars: Int = 0,
     val historyChars: Int,
     val attachmentsChars: Int,
     val usage: String = ""
 ) {
-    val totalChars: Int get() = systemChars + historyChars + attachmentsChars
+    val totalChars: Int get() = systemChars + dynamicChars + historyChars + attachmentsChars
     val estimatedTokens: Int get() = totalChars / 4
 }
+
+/** Боковой вопрос /btw (P6): ответ не попадает в основную историю, пока пользователь сам не вставит его в контекст. */
+internal data class SideQuestion(
+    val question: String,
+    val answer: String,
+    val atMs: Long
+)
 
 internal object AgentFleet {
     const val MAX_WORKERS = 20
