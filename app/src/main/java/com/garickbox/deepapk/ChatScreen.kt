@@ -210,6 +210,14 @@ fun ChatScreen(
     LaunchedEffect(fleetWorkers) {
         ChatStore.saveFleetWorkers(ctx, fleetWorkers)
     }
+
+    LaunchedEffect(Unit) {
+        AutomationScheduler.scheduleAll(ctx)
+        val lastMsg = messages.lastOrNull()
+        if (lastMsg != null && lastMsg.role == "user" && AutomationPolicy.isAutomationMessage(lastMsg.content) && settings.hasKey()) {
+            startStream(scrollAnchorIdx = messages.lastIndex)
+        }
+    }
     var doctorChecks by remember { mutableStateOf<List<DoctorCheck>>(emptyList()) }
     var showDocxSetupDialog by remember { mutableStateOf(false) }
     var activeTaskPlan by remember(activeSessionId) { mutableStateOf<TaskPlan?>(TaskPlanStore.load(ctx, activeSessionId)) }

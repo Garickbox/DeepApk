@@ -56,5 +56,6 @@
                 <data android:scheme="file" android:host="*" android:mimeType="*/*" android:pathSuffix=".deepapk" />
             </intent-filter>
         </activity>
+        <receiver android:name=".AutomationReceiver" android:exported="false" />
     </application>
 </manifest>

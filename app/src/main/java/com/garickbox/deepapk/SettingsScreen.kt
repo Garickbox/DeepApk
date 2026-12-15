@@ -67,6 +67,8 @@ fun SettingsScreen(
     var showGithubTokenDialog by remember { mutableStateOf(false) }
     var githubChecking by remember { mutableStateOf(false) }
     var githubStatus by remember { mutableStateOf("") }
+    var scheduledTasks by remember { mutableStateOf(ScheduledTasksStore.load(ctx)) }
+    var showAutomationDialog by remember { mutableStateOf(false) }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         termuxPermGranted = granted || TermuxBridge.hasRunPermission(ctx)
@@ -150,6 +152,12 @@ fun SettingsScreen(
         }
     }
 
+    fun saveAutomations(tasks: List<ScheduledTask>) {
+        scheduledTasks = tasks
+        ScheduledTasksStore.save(ctx, tasks)
+        AutomationScheduler.scheduleAll(ctx)
+    }
+
     fun openSettingsEntry(id: String) {
         when (id) {
             "provider" -> showProviderDialog = true
@@ -169,6 +177,7 @@ fun SettingsScreen(
                 testLog = ""; testExit = null; testBusy = false; testDur = 0
                 showTermuxTest = true
             } else permLauncher.launch(TermuxBridge.PERM_RUN_COMMAND)
+            "automations" -> showAutomationDialog = true
             "githubRepo" -> showGithubRepoDialog = true
             "githubToken" -> showGithubTokenDialog = true
             "githubStatus" -> refreshGithubStatus()
@@ -391,6 +400,41 @@ fun SettingsScreen(
             }
 
             Spacer(Modifier.height(14.dp))
+            SectionLabel("Автоматизации")
+            SettingsCard(cardBg) {
+                if (scheduledTasks.isEmpty()) {
+                    Text(
+                        "Нет автоматизаций. Задача по таймеру поставит сообщение в активный чат и придёт уведомлением.",
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                } else {
+                    scheduledTasks.forEachIndexed { idx, task ->
+                        if (idx > 0) HorizontalDivider(color = dividerCol)
+                        SettingsRow(
+                            icon = "⏰",
+                            title = task.title,
+                            value = if (task.enabled) "каждые ${task.intervalMinutes} мин" else "выключена",
+                            onClick = { saveAutomations(scheduledTasks.map { if (it.id == task.id) it.copy(enabled = !it.enabled) else it }) }
+                        )
+                        Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { saveAutomations(scheduledTasks.filter { it.id != task.id }) }) {
+                                Text("✕ Удалить", fontSize = 11.5.sp)
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(color = dividerCol)
+                SettingsRow(
+                    icon = "＋",
+                    title = "Добавить автоматизацию",
+                    value = "По таймеру",
+                    onClick = { showAutomationDialog = true }
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
             SectionLabel("О программе")
             SettingsCard(cardBg) {
                 SettingsRow(
@@ -595,6 +639,44 @@ fun SettingsScreen(
                 }) { Text("Сохранить") }
             },
             dismissButton = { TextButton(onClick = { showGithubTokenDialog = false }) { Text("Отмена") } }
+        )
+    }
+
+    if (showAutomationDialog) {
+        var autoTitle by remember { mutableStateOf("") }
+        var autoPrompt by remember { mutableStateOf("") }
+        var autoMinutes by remember { mutableStateOf("60") }
+        AlertDialog(
+            onDismissRequest = { showAutomationDialog = false },
+            title = { Text("Новая автоматизация", fontSize = 17.sp) },
+            text = {
+                Column {
+                    OutlinedTextField(value = autoTitle, onValueChange = { autoTitle = it }, label = { Text("Название") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(value = autoPrompt, onValueChange = { autoPrompt = it }, label = { Text("Задача агенту") }, minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(value = autoMinutes, onValueChange = { autoMinutes = it }, label = { Text("Каждые N минут") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val mins = AutomationPolicy.parseIntervalMinutes(autoMinutes)
+                    if (autoTitle.isNotBlank() && autoPrompt.isNotBlank() && mins != null) {
+                        val now = System.currentTimeMillis()
+                        saveAutomations(
+                            scheduledTasks + ScheduledTask(
+                                id = now.toString(),
+                                title = autoTitle.trim(),
+                                prompt = autoPrompt.trim(),
+                                intervalMinutes = mins,
+                                createdAtMs = now
+                            )
+                        )
+                        showAutomationDialog = false
+                    }
+                }) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { showAutomationDialog = false }) { Text("Отмена") } }
         )
     }
 

@@ -25,6 +25,10 @@ internal object CompletionNotifier {
         )
     }
 
+    fun notifyAutomation(ctx: Context, title: String, prompt: String) {
+        post(ctx, "⏰ Автоматизация: $title", prompt.take(160), 7777)
+    }
+
     fun notifyTermux(ctx: Context, durationMs: Long, exitCode: Int?) {
         if (!CompletionNotifyPolicy.shouldNotifyTermux(durationMs, exitCode)) return
         post(ctx, CompletionNotifyPolicy.termuxTitle(), CompletionNotifyPolicy.termuxText(durationMs, exitCode ?: -1), 4242)
