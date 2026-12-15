@@ -72,7 +72,7 @@ internal fun WriteConfirmDialog(
                 Text("✏️ Подтвердить правки", fontSize = 16.5.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Агент предлагает ${ops.size} опер. Перед применением создастся чекпоинт — откат в один тап из пульта Fleet.",
+                    "Агент предлагает ${ops.size} опер. Перед применением создастся чекпоинт — откат в один тап кнопкой на карточке применения или из пульта Fleet.",
                     fontSize = 12.sp, color = Color(0xFF8A8F98)
                 )
                 Spacer(Modifier.height(10.dp))

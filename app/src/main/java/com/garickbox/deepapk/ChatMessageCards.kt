@@ -83,7 +83,11 @@ internal fun UserBubbleCard(
     fontSizeSp: Int,
     onInspectAttachment: (String, String) -> Unit,
     onLongClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRollback: (() -> Unit)? = null,
+    rollbackDone: Boolean = false,
+    rollbackBusy: Boolean = false,
+    onReapply: (() -> Unit)? = null
 ) {
     val (attFiles, cleanUserText) = remember(msg.id, msg.content) {
         splitUserAttachments(msg.content)
@@ -169,6 +173,28 @@ internal fun UserBubbleCard(
                             modifier = Modifier.clickable { userExpanded = !userExpanded }
                         )
                     }
+                }
+            }
+        }
+        if (onRollback != null || rollbackDone || onReapply != null) {
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onReapply != null) {
+                    OutlinedButton(
+                        onClick = onReapply,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) { Text("✅ Применить всё равно", fontSize = 12.sp) }
+                }
+                if (rollbackDone) {
+                    Text("↩ Откачено ✓", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
+                } else if (onRollback != null) {
+                    OutlinedButton(
+                        onClick = onRollback,
+                        enabled = !rollbackBusy,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) { Text(if (rollbackBusy) "⏳ Откатываю…" else "↩ Откатить правки", fontSize = 12.sp) }
                 }
             }
         }

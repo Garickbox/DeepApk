@@ -184,6 +184,9 @@ fun ChatScreen(
     var sideQuestions by remember(activeSessionId) { mutableStateOf<List<SideQuestion>>(emptyList()) }
     var fleetJobs by remember { mutableStateOf<List<Job>>(emptyList()) }
     var pendingWrites by remember { mutableStateOf<List<FsWriteOp>?>(null) }
+    var lastRejectedOps by remember { mutableStateOf<List<FsWriteOp>?>(null) }
+    var rolledBackIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var rollbackBusyId by remember { mutableStateOf<String?>(null) }
     var doctorChecks by remember { mutableStateOf<List<DoctorCheck>>(emptyList()) }
     var showDocxSetupDialog by remember { mutableStateOf(false) }
     var activeTaskPlan by remember(activeSessionId) { mutableStateOf<TaskPlan?>(TaskPlanStore.load(ctx, activeSessionId)) }
@@ -308,6 +311,38 @@ fun ChatScreen(
             ChatStore.saveSessions(ctx, sessions.toList())
         }
         ChatStore.setActiveSessionId(ctx, activeSessionId)
+    }
+
+    fun rollbackFromCard(backupId: String) {
+        if (rollbackBusyId != null) return
+        rollbackBusyId = backupId
+        scope.launch {
+            val res = withContext(Dispatchers.IO) { ProjectFs.rollbackBackup(ctx, backupId) }
+            rollbackBusyId = null
+            if (res.ok) {
+                RepoMapCache.invalidate()
+                rolledBackIds = rolledBackIds + backupId
+            }
+            Toast.makeText(ctx, res.message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun reapplyFromCard() {
+        val ops = lastRejectedOps ?: return
+        lastRejectedOps = null
+        scope.launch {
+            val res = withContext(Dispatchers.IO) { ProjectFs.applyDirect(ctx, ops) }
+            RepoMapCache.invalidate()
+            messages.add(
+                Message(
+                    role = "user",
+                    content = if (res.ok) StreamWriteCards.okCardText(res.message + " — применено из карточки отклонённых правок.", res.backupId)
+                    else "[SAF WRITE ERROR] ${res.message}"
+                )
+            )
+            persistCurrentSession()
+            Toast.makeText(ctx, res.message, Toast.LENGTH_SHORT).show()
+        }
     }
 
     fun setChatPreset(pid: String) {
@@ -655,6 +690,8 @@ fun ChatScreen(
                             }
                             if (wRes.ok) {
                                 Toast.makeText(ctx, wRes.message, Toast.LENGTH_SHORT).show()
+                                RepoMapCache.invalidate()
+                                messages.add(Message(role = "user", content = StreamWriteCards.okCardText(wRes.message, wRes.backupId)))
                                 if (canContinueTool) {
                                     val filesLbl = wRes.modifiedFiles.joinToString(", ")
                                     feedbackParts.add("[SAF WRITE OK] ${wRes.message}" + if (filesLbl.isNotBlank()) " ($filesLbl)" else "")
@@ -1206,15 +1243,22 @@ fun ChatScreen(
 
                             items(count = feedItems.size, key = { feedItems[it].key }) { fIdx ->
                                 when (val item = feedItems[fIdx]) {
-                                    is ChatFeedItem.UserBubble -> UserBubbleCard(
-                                        msg = item.msg,
-                                        fontSizeSp = settings.fontSizeSp,
-                                        onInspectAttachment = { fName, fBody ->
-                                            selectTextMsg = Message(role = "user", content = "$fName\n\n$fBody")
-                                        },
-                                        onLongClick = { contextMenuMsg = item.msg },
-                                        modifier = Modifier.animateItem()
-                                    )
+                                    is ChatFeedItem.UserBubble -> {
+                                        val backupMarker = StreamWriteCards.extractBackupId(item.msg.content)
+                                        UserBubbleCard(
+                                            msg = item.msg,
+                                            fontSizeSp = settings.fontSizeSp,
+                                            onInspectAttachment = { fName, fBody ->
+                                                selectTextMsg = Message(role = "user", content = "$fName\n\n$fBody")
+                                            },
+                                            onLongClick = { contextMenuMsg = item.msg },
+                                            modifier = Modifier.animateItem(),
+                                            onRollback = backupMarker?.takeIf { it !in rolledBackIds }?.let { bid -> { rollbackFromCard(bid) } },
+                                            rollbackDone = backupMarker != null && backupMarker in rolledBackIds,
+                                            rollbackBusy = backupMarker != null && rollbackBusyId == backupMarker,
+                                            onReapply = if (StreamWriteCards.isRejectedCard(item.msg.content) && lastRejectedOps != null) ({ reapplyFromCard() }) else null
+                                        )
+                                    }
                                     is ChatFeedItem.AssistantReasoning -> {
                                         val m = item.msg
                                         val expanded = m.id in reasoningExpanded
@@ -1539,12 +1583,13 @@ fun ChatScreen(
                 scope.launch {
                     val res = withContext(Dispatchers.IO) { ProjectFs.applyDirect(ctx, ops) }
                     RepoMapCache.invalidate()
-                    messages.add(Message(role = "user", content = if (res.ok) "[SAF WRITE OK] ${res.message} — применено по подтверждению пользователя." else "[SAF WRITE ERROR] ${res.message}"))
+                    messages.add(Message(role = "user", content = if (res.ok) StreamWriteCards.okCardText("${res.message} — применено по подтверждению пользователя.", res.backupId) else "[SAF WRITE ERROR] ${res.message}"))
                     persistCurrentSession()
                     if (!streaming) startStream(scrollAnchorIdx = messages.size - 1)
                 }
             },
             onReject = {
+                lastRejectedOps = ops
                 pendingWrites = null
                 val paths = ops.joinToString(", ") { it.path }
                 messages.add(Message(role = "user", content = "[SAF WRITE REJECTED] Пользователь отклонил правки: $paths. Не повторяй те же правки без изменений — предложи другой вариант или спроси, что поправить."))
