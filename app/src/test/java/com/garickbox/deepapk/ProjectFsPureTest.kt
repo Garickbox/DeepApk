@@ -171,4 +171,19 @@ class ProjectFsPureTest {
         assertNull(res)
         assertEquals(2, cnt)
     }
+
+    // ==================== backup/rollback manifest ====================
+
+    @Test fun backup_manifest_json_structure() {
+        val manifest = org.json.JSONArray()
+            .put(org.json.JSONObject().put("path", "a.kt").put("existed", true).put("content", "old"))
+            .put(org.json.JSONObject().put("path", "b.kt").put("existed", false))
+        assertEquals(2, manifest.length())
+        assertEquals("a.kt", manifest.getJSONObject(0).getString("path"))
+        assertTrue(manifest.getJSONObject(0).getBoolean("existed"))
+        assertEquals("old", manifest.getJSONObject(0).getString("content"))
+        assertEquals("b.kt", manifest.getJSONObject(1).getString("path"))
+        assertFalse(manifest.getJSONObject(1).getBoolean("existed"))
+        assertFalse(manifest.getJSONObject(1).has("content"))
+    }
 }

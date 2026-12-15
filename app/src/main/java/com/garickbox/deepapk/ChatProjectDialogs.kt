@@ -32,7 +32,9 @@ internal fun ProjectFsDialog(
     onToggleAutoRead: (Boolean) -> Unit,
     onToggleAutoTermux: (Boolean) -> Unit,
     onChangeFolder: () -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    onRollback: () -> Unit,
+    hasRollback: Boolean
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -66,6 +68,19 @@ internal fun ProjectFsDialog(
                     ) { Text("Сменить папку", fontSize = 12.5.sp) }
                     TextButton(onClick = onClear) {
                         Text("Отключить", color = Color(0xFFE53935), fontSize = 12.5.sp)
+                    }
+                }
+                if (hasRollback) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onRollback,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (isDark) Color(0xFF3E2723) else Color(0xFFFBE9E7)
+                        )
+                    ) {
+                        Text("↩️ Откатить последнюю правку", fontSize = 12.5.sp, color = if (isDark) Color(0xFFFFCDD2) else Color(0xFFC62828))
                     }
                 }
             }

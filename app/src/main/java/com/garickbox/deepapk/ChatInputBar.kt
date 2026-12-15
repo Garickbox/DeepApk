@@ -54,7 +54,8 @@ internal fun ChatInputBar(
     onCameraOcr: () -> Unit,
     onPickFile: () -> Unit,
     onStop: () -> Unit,
-    onSend: () -> Unit
+    onSend: () -> Unit,
+    onSteer: () -> Unit
 ) {
     val cardBg = if (isDark) Color(0xFF1A1C22) else Color(0xFFFFFFFF)
     val cardBorder = if (isDark) Color(0xFF2D3139) else Color(0xFFE6E8EE)
@@ -122,7 +123,35 @@ internal fun ChatInputBar(
             fontSizeSp = 15f,
             lineHeightSp = 21f,
             maxLines = 6,
-            cursorColor = DeepSeekBlue
+            cursorColor = DeepSeekBlue,
+            decorationBox = { inner ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    inner()
+                    if (streaming) {
+                        if (input.isNotBlank()) {
+                            IconButton(
+                                onClick = onSteer,
+                                modifier = Modifier.size(36.dp),
+                                contentDescription = "Уточнить на лету"
+                            ) {
+                                Icon(Icons.Default.Edit, contentDescription = "Steer", tint = MaterialTheme.colorScheme.secondary)
+                            }
+                        } else {
+                            IconButton(
+                                onClick = onStop,
+                                modifier = Modifier.size(36.dp),
+                                contentDescription = "Остановить"
+                            ) {
+                                Icon(Icons.Default.Stop, contentDescription = "Stop", tint = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+            }
         )
 
         Spacer(Modifier.height(12.dp))
@@ -185,15 +214,28 @@ internal fun ChatInputBar(
             Spacer(Modifier.width(10.dp))
 
             if (streaming) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(DeepSeekBlue)
-                        .clickable { onStop() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("■", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                if (input.isNotBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.secondary)
+                            .clickable { onSteer() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = "Steer", tint = Color.White)
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(DeepSeekBlue)
+                            .clickable { onStop() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("■", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             } else {
                 val canSend = input.isNotBlank() || attachments.isNotEmpty()

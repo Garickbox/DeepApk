@@ -25,7 +25,8 @@ sealed class FsWriteOp {
 data class FsApplyResult(
     val ok: Boolean,
     val message: String,
-    val modifiedFiles: List<String> = emptyList()
+    val modifiedFiles: List<String> = emptyList(),
+    val backupId: String = ""
 )
 
 private data class DocEntry(
@@ -627,6 +628,7 @@ object ProjectFs {
         if (ops.isEmpty()) return FsApplyResult(false, "Нет операций для применения")
 
         val newContents = mutableMapOf<String, String>()
+        val originalContents = mutableMapOf<String, String?>()
 
         // 1. Dry-run & validate all anchors before touching a single file
         for (op in ops) {
@@ -639,7 +641,9 @@ object ProjectFs {
                     if (doc.isDir) return FsApplyResult(false, "Это папка: $cleanPath")
                     val origBytes = readBytesDoc(ctx, treeUri, doc.docId)
                         ?: return FsApplyResult(false, "Не удалось прочитать: $cleanPath")
-                    var curText = newContents[cleanPath] ?: String(origBytes, Charsets.UTF_8)
+                    val origText = String(origBytes, Charsets.UTF_8)
+                    originalContents[cleanPath] = origText
+                    var curText = newContents[cleanPath] ?: origText
                     val norm = curText.replace("\r\n", "\n")
                     var working = norm
                     for ((idx, pair) in op.replacements.withIndex()) {
@@ -657,12 +661,34 @@ object ProjectFs {
                     newContents[cleanPath] = working
                 }
                 is FsWriteOp.Write -> {
+                    // для Write проверим, существовал ли файл
+                    val doc = findDoc(ctx, treeUri, cleanPath)
+                    originalContents[cleanPath] = doc?.let { readBytesDoc(ctx, treeUri, it.docId)?.let { String(it, Charsets.UTF_8) } }
                     newContents[cleanPath] = op.content.replace("\r\n", "\n")
                 }
             }
         }
 
-        // 2. Apply changes
+        // 2. Создаём чекпоинт (backup) перед записью
+        val backupId = "bak_${System.currentTimeMillis()}"
+        val backupDir = File(ctx.filesDir, "saf_backups/$backupId")
+        backupDir.mkdirs()
+        val manifest = JSONArray()
+        originalContents.forEach { (path, orig) ->
+            val existed = orig != null
+            val json = JSONObject()
+                .put("path", path)
+                .put("existed", existed)
+            if (existed) json.put("content", orig)
+            manifest.put(json)
+        }
+        File(backupDir, "manifest.json").writeText(manifest.toString(2))
+        // чистим старые бэкапы (оставляем последние 15)
+        File(ctx.filesDir, "saf_backups").listFiles()?.sortedBy { it.lastModified() }?.let { files ->
+            if (files.size > 15) files.take(files.size - 15).forEach { it.deleteRecursively() }
+        }
+
+        // 3. Apply changes
         val applied = mutableListOf<String>()
         for ((relPath, content) in newContents) {
             val ensured = ensureFileDoc(ctx, treeUri, relPath)
@@ -671,7 +697,58 @@ object ProjectFs {
             if (!ok) return FsApplyResult(false, "Ошибка записи в SAF: $relPath")
             applied.add(relPath)
         }
-        return FsApplyResult(true, "Применено (${applied.size} файл.)", applied)
+        return FsApplyResult(true, "Применено (${applied.size} файл.)", applied, backupId)
+    }
+
+    fun rollbackBackup(ctx: Context, backupId: String): FsApplyResult = try {
+        val backupDir = File(ctx.filesDir, "saf_backups/$backupId")
+        if (!backupDir.exists()) return FsApplyResult(false, "Чекпоинт не найден: $backupId")
+        val manifest = JSONArray(File(backupDir, "manifest.json").readText())
+        val treeUri = getTreeUri(ctx) ?: return FsApplyResult(false, "Папка проекта не подключена")
+        for (i in 0 until manifest.length()) {
+            val obj = manifest.getJSONObject(i)
+            val path = obj.getString("path")
+            val existed = obj.getBoolean("existed")
+            val cleanPath = sanitizeRelPath(path) ?: continue
+            if (existed) {
+                val content = obj.getString("content")
+                val doc = findDoc(ctx, treeUri, cleanPath)
+                    ?: return FsApplyResult(false, "Файл не найден для отката: $cleanPath")
+                val ok = writeBytesDoc(ctx, treeUri, doc.docId, content.toByteArray(Charsets.UTF_8))
+                if (!ok) return FsApplyResult(false, "Ошибка отката: $cleanPath")
+            } else {
+                // файл создавался в патче — удаляем
+                val doc = findDoc(ctx, treeUri, cleanPath)
+                if (doc != null && !doc.isDir) {
+                    DocumentsContract.deleteDocument(ctx.contentResolver, doc.docId)
+                }
+            }
+        }
+        FsApplyResult(true, "Откат выполнен (${manifest.length()} файл.)")
+    } catch (e: Throwable) {
+        FsApplyResult(false, "Ошибка отката: " + (e.message ?: e.javaClass.simpleName))
+    }
+
+    fun latestBackupId(ctx: Context): Pair<String, String>? {
+        val backupRoot = File(ctx.filesDir, "saf_backups")
+        if (!backupRoot.exists()) return null
+        val dirs = backupRoot.listFiles()?.filter { it.isDirectory }?.sortedByDescending { it.lastModified() }
+        val latest = dirs?.firstOrNull() ?: return null
+        val manifestFile = File(latest, "manifest.json")
+        if (!manifestFile.exists()) return null
+        val manifest = JSONArray(manifestFile.readText())
+        val filesDesc = mutableListOf<String>()
+        for (i in 0 until manifest.length().coerceAtMost(5)) {
+            val obj = manifest.getJSONObject(i)
+            filesDesc.add(obj.getString("path") + if (obj.getBoolean("existed")) "" else " (новый)")
+        }
+        val desc = if (manifest.length() > 5) filesDesc.joinToString(", ") + " …" else filesDesc.joinToString(", ")
+        latest.name to desc
+    }
+
+    private fun File.deleteRecursively() {
+        if (isDirectory) listFiles()?.forEach { it.deleteRecursively() }
+        delete()
     }
 
 }
