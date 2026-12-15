@@ -32,7 +32,9 @@ data class ChatSession(
     val title: String,
     val updatedAt: Long,
     val messages: List<Message>,
-    val presetId: String = "default"
+    val presetId: String = "default",
+    val modelOverride: String = "",
+    val thinkingOverride: Boolean? = null
 )
 
 object ChatStore {
@@ -142,7 +144,9 @@ object ChatStore {
                             title = o.optString("title", "Новый чат").ifBlank { "Новый чат" },
                             updatedAt = o.optLong("updatedAt", 0L),
                             messages = if (loadMsgs) loadSessionMessages(ctx, id) else emptyList(),
-                            presetId = o.optString("presetId", "default").ifBlank { "default" }
+                            presetId = o.optString("presetId", "default").ifBlank { "default" },
+                            modelOverride = o.optString("modelOverride", ""),
+                            thinkingOverride = if (o.has("thinkingOverride")) o.optBoolean("thinkingOverride") else null
                         )
                     )
                 }
@@ -194,13 +198,14 @@ object ChatStore {
     private fun writeIndexLocked(ctx: Context, sessions: List<ChatSession>) {
         val arr = JSONArray()
         sessions.forEach { s ->
-            arr.put(
-                JSONObject()
-                    .put("id", s.id)
-                    .put("title", s.title)
-                    .put("updatedAt", s.updatedAt)
-                    .put("presetId", s.presetId)
-            )
+            val o = JSONObject()
+                .put("id", s.id)
+                .put("title", s.title)
+                .put("updatedAt", s.updatedAt)
+                .put("presetId", s.presetId)
+                .put("modelOverride", s.modelOverride)
+            if (s.thinkingOverride != null) o.put("thinkingOverride", s.thinkingOverride)
+            arr.put(o)
         }
         atomicWrite(ctx.filesDir, indexFile(ctx), arr.toString())
     }

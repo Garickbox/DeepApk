@@ -66,7 +66,10 @@ internal fun ChatTopBar(
     onNewChat: () -> Unit,
     fleetActive: Int = 0,
     fleetTotal: Int = 0,
-    onFleetClick: () -> Unit = {}
+    onFleetClick: () -> Unit = {},
+    effectiveModelLabel: String? = null,
+    thinkingOn: Boolean = false,
+    onToggleThinking: () -> Unit = {}
 ) {
     val barIconColor = MaterialTheme.colorScheme.onBackground
     Row(
@@ -172,6 +175,23 @@ internal fun ChatTopBar(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (thinkingOn) DeepSeekBlue.copy(alpha = if (isDark) 0.22f else 0.11f) else MaterialTheme.colorScheme.surface)
+                        .clickable { if (!streaming) onToggleThinking() }
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (thinkingOn) "🧠 Think" else "🧠 Think выкл",
+                        fontSize = 11.5.sp,
+                        fontWeight = if (thinkingOn) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (thinkingOn) DeepSeekBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
 
@@ -205,7 +225,7 @@ internal fun ChatTopBar(
                     )
                 }
                 DropdownMenuItem(text = { Text(if (topLoading) "⏳ Модели…" else "🔄 Обновить список моделей", fontSize = 12.sp, color = DeepSeekBlue) }, onClick = { refreshTopModels() })
-                val curModel = settings.activeModelLabel()
+                val curModel = effectiveModelLabel ?: settings.activeModelLabel()
                 topModels.take(12).forEach { m ->
                     val caps = ModelCatalog.resolveCaps(settings.provider, m.id, m.caps)
                     val badge = ModelCatalog.badgeText(caps)

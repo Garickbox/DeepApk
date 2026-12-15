@@ -498,9 +498,14 @@ fun ChatScreen(
             }
             val fsAddFinal = StreamPrep.withWriteConfirmNote(fsAdd, settings.writeConfirm)
             val combinedExtra = StreamPrep.combinedDynamicExtra(extraGlobal, fsAddFinal)
-            val effectiveSettings = settings.copy(systemPrompt = staticSystem)
+            val activeSessionForStream = sessions.firstOrNull { it.id == activeSessionId }
+            val effectiveSettings = SessionModelPolicy.effectiveSettings(
+                settings.copy(systemPrompt = staticSystem),
+                activeSessionForStream?.modelOverride,
+                activeSessionForStream?.thinkingOverride
+            )
             // P2: один честный бюджет по реальной модели и длине статичного префикса
-            val ctxTokens = ModelCatalog.resolveCaps(settings.provider, settings.activeModelLabel()).contextLength.takeIf { it > 0L }
+            val ctxTokens = ModelCatalog.resolveCaps(effectiveSettings.provider, effectiveSettings.activeModelLabel()).contextLength.takeIf { it > 0L }
             val historyBudget = resolveHistoryBudgetChars(ctxTokens, staticSystem.length, effectiveSettings.maxTokens)
             // P3: авто-компакция со summary. Покрытые сообщения храним счётчиком: повторная
             // компакция без новых сообщений не запускается, префикс между ходами стабилен.
@@ -1181,6 +1186,9 @@ fun ChatScreen(
             Column(Modifier.fillMaxSize()) {
                 val topPreset = presets.firstOrNull { it.id == activePresetId } ?: presets.first()
                 val safConnected = projectLabel.isNotBlank() && ProjectFs.isReady(ctx)
+                val activeSessionNow = sessions.firstOrNull { it.id == activeSessionId }
+                val effectiveModelNow = SessionModelPolicy.effectiveModel(settings, activeSessionNow?.modelOverride)
+                val effectiveThinkingNow = SessionModelPolicy.effectiveThinking(settings, activeSessionNow?.thinkingOverride)
                 ChatTopBar(
                     activeTitle = activeTitle,
                     topPreset = topPreset,
@@ -1194,12 +1202,27 @@ fun ChatScreen(
                     onOpenPresets = { showPresetsDialog = true },
                     onSafClick = { if (!safConnected) treePicker.launch(null) else showProjectFsDialog = true },
                     onSelectProvider = { pid -> val u = settings.copy(provider = pid); settings = u; SettingsStore.save(ctx, u) },
-                    onSelectModel = { mid -> val u = settings.withActiveModel(mid); settings = u; SettingsStore.save(ctx, u) },
+                    onSelectModel = { mid ->
+                        val idx = sessions.indexOfFirst { it.id == activeSessionId }
+                        if (idx >= 0) {
+                            sessions[idx] = sessions[idx].copy(modelOverride = mid.trim())
+                            ChatStore.saveSessions(ctx, sessions.toList())
+                        }
+                    },
                     onOpenSettings = onOpenSettings,
                     onNewChat = { createNewSession() },
                     fleetActive = AgentFleet.activeCount(fleetWorkers),
                     fleetTotal = fleetWorkers.size,
-                    onFleetClick = { showFleetDialog = true }
+                    onFleetClick = { showFleetDialog = true },
+                    effectiveModelLabel = effectiveModelNow,
+                    thinkingOn = effectiveThinkingNow,
+                    onToggleThinking = {
+                        val idx = sessions.indexOfFirst { it.id == activeSessionId }
+                        if (idx >= 0) {
+                            sessions[idx] = sessions[idx].copy(thinkingOverride = !effectiveThinkingNow)
+                            ChatStore.saveSessions(ctx, sessions.toList())
+                        }
+                    }
                 )
                 ChatStatusBanners(safStatus = safStatus, error = error, onClearError = { error = "" })
 
@@ -1207,7 +1230,7 @@ fun ChatScreen(
                     if (messages.isEmpty()) {
                         ChatEmptyWelcome(
                             providerLabel = settings.providerLabel(),
-                            modelLabel = settings.activeModelLabel()
+                            modelLabel = effectiveModelNow
                         )
                     } else {
                         val safeStart = sectorStart.coerceIn(0, messages.size)
