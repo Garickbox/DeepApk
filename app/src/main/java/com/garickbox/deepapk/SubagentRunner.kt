@@ -7,11 +7,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 
 object SubagentRunner {
     private const val MAX_SUBAGENT_ROUNDS = 4
-    private const val MAX_SUBAGENT_REPORT_CHARS = 3000
+    private const val MAX_SUBAGENT_REPORT_CHARS = 2500
+    private const val SUBAGENT_TIMEOUT_MS = 90_000L
+    private const val MAX_SUBAGENTS = 3
 
     fun extractSubagentTasks(rawText: String): List<SubagentTask> =
         com.garickbox.deepapk.extractSubagentTasks(rawText)
@@ -26,17 +29,20 @@ object SubagentRunner {
         safReady: Boolean,
         onStatus: (String) -> Unit
     ): String {
-        if (tasks.isEmpty()) return ""
+        val limited = tasks.take(MAX_SUBAGENTS)
+        if (limited.isEmpty()) return ""
         val doneCount = AtomicInteger(0)
-        onStatus("🤖 Субагенты (0/${tasks.size})…")
+        onStatus("🤖 Субагенты (0/${limited.size})…")
 
         return coroutineScope {
-            val results = tasks.mapIndexed { idx, task ->
+            val results = limited.mapIndexed { idx, task ->
                 async(Dispatchers.IO) {
-                    val out = runSingleSubagent(ctx, settings, task, safReady)
+                    val out = withTimeoutOrNull(SUBAGENT_TIMEOUT_MS) {
+                        runSingleSubagent(ctx, settings, task, safReady)
+                    } ?: "⚠️ Таймаут субагента (90 с)"
                     val done = doneCount.incrementAndGet()
                     withContext(Dispatchers.Main) {
-                        onStatus("🤖 Субагенты ($done/${tasks.size})…")
+                        onStatus("🤖 Субагенты ($done/${limited.size})…")
                     }
                     "### [${idx + 1}] ${task.name} (role=${task.role})\n$out"
                 }

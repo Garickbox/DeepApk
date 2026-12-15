@@ -216,6 +216,93 @@ internal fun AssistantReasoningCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ServiceTranscriptCard(
+    msg: Message,
+    info: ServiceMessageInfo,
+    expanded: Boolean,
+    isDark: Boolean,
+    onToggle: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    val bg = if (isDark) Color(0xFF1B1E24) else Color(0xFFF2F4F7)
+    val bar = if (isDark) Color(0xFF3E4554) else Color(0xFFD0D5DD)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(bg)
+            .combinedClickable(onClick = onToggle, onLongClick = onLongClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (expanded) "▼ " else "▶ ",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = info.title,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (info.subtitle.isNotBlank()) {
+                    Text(
+                        text = info.subtitle,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "${msg.content.length} симв.",
+                fontSize = 10.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (!expanded && info.preview.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = info.preview,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (expanded) {
+            Spacer(Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        drawLine(bar, Offset(0f, 0f), Offset(0f, size.height), 2.dp.toPx())
+                    }
+                    .padding(start = 10.dp)
+            ) {
+                Text(
+                    text = msg.content,
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+    }
+}
+
 @Composable
 internal fun AssistantFooterCard(
     msg: Message,

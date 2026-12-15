@@ -80,10 +80,10 @@
 ---
 
 ## 5. КАРТА ПРОЕКТА (`app/src/`)
-- **Агент и SAF:** `ChatScreen.kt` (чат, `pendingSteering`, цикл SAF/Termux + `AUTO-NUDGE`), `SubagentRunner.kt` (параллельные `<subagent>`), `ChatSafController.kt` (`SAF_MAX_TOOL_DEPTH = 40`), `ProjectFs.kt` (`fs_*`, `FuzzyEdit`, чекпоинты `saf_backups`), `TermuxBridge.kt`, `ChatHistory.kt` (`capHistory`, `shrinkStaleToolOutputs`, `shouldTriggerAutoNudge`).
+- **Агент и SAF:** `ChatScreen.kt` (чат, `pendingSteering`, цикл SAF/Termux + `AUTO-NUDGE`), `SubagentRunner.kt` (параллельные `<subagent>`), `ChatSafController.kt` (`SAF_MAX_TOOL_DEPTH = 40`), `ProjectFs.kt` (`fs_*`, `FuzzyEdit`, чекпоинты `saf_backups`), `TermuxBridge.kt`, `ChatHistory.kt` (`capHistory`, `shrinkStaleToolOutputs`, `shouldTriggerAutoNudge`), `ServiceMessageClassifier.kt` (классификация служебных сообщений ленты в компактные карточки).
 - **Сеть и модели:** `DeepSeekApi.kt`, `ModelsApi.kt`, `ModelCatalog.kt`, `ChatStore.kt`.
-- **UI и скиллы:** `MainActivity.kt`, `ChatTopBar.kt`, `ChatInputBar.kt`, `ChatMessageCards.kt`, `ChatProjectDialogs.kt`, `Chat*Dialogs.kt`, `ChatDrawer.kt`, `ChatWidgets.kt`, `ChatTermuxRunner.kt`, `MarkdownRenderer.kt`, `DocxEngine.kt`, `AttachmentHelper.kt`, `UserAttachments.kt`, `OcrCache.kt`, `Settings*.kt`, `PresetStore.kt` (`CURRENT_VER = 27`) + `assets/skills/*.md`, `SkillPackage.kt`, `UpdateChecker.kt`.
-- **Тесты (`app/src/test/java/com/garickbox/deepapk/`):** `ChatHistoryTest`, `MarkdownRendererTest`, `PresetStoreTest`, `ProjectFsParserTest`, `ProjectFsPureTest`, `SkillPackageTest`, `TermuxBridgeTest`, `UserAttachmentsTest`.
+- **UI и скиллы:** `MainActivity.kt`, `ChatTopBar.kt`, `ChatInputBar.kt`, `ChatMessageCards.kt`, `ChatProjectDialogs.kt`, `Chat*Dialogs.kt`, `ChatDrawer.kt`, `ChatWidgets.kt`, `ChatTermuxRunner.kt`, `MarkdownRenderer.kt`, `DocxEngine.kt`, `AttachmentHelper.kt`, `UserAttachments.kt`, `OcrCache.kt`, `Settings*.kt`, `PresetStore.kt` (`CURRENT_VER = 28`) + `assets/skills/*.md`, `SkillPackage.kt`, `UpdateChecker.kt`.
+- **Тесты (`app/src/test/java/com/garickbox/deepapk/`):** `ChatHistoryTest`, `MarkdownRendererTest`, `PresetStoreTest`, `ProjectFsParserTest`, `ProjectFsPureTest`, `SkillPackageTest`, `TermuxBridgeTest`, `UserAttachmentsTest`, `SubagentRunnerTest`, `ServiceMessageClassifierTest`.
 
 ---
 
