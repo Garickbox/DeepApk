@@ -62,6 +62,7 @@ fun SettingsScreen(
     var showPromptDialog by remember { mutableStateOf(false) }
     var showProxyDialog by remember { mutableStateOf(false) }
     var keyLinkMeta by remember { mutableStateOf<ProviderMeta?>(null) }
+    var settingsQuery by remember { mutableStateOf("") }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         termuxPermGranted = granted || TermuxBridge.hasRunPermission(ctx)
@@ -80,6 +81,53 @@ fun SettingsScreen(
     fun saveNow(updated: AppSettings) {
         draft = updated
         SettingsStore.save(ctx, updated)
+    }
+
+    fun refreshBalance() {
+        if (draft.apiKey.isBlank()) return
+        balance = "Обновление…"
+        scope.launch { balance = withContext(Dispatchers.IO) { DeepSeekApi.fetchBalance(draft.apiKey)?.text ?: "Ошибка" } }
+    }
+
+    fun checkForUpdates() {
+        if (checking) return
+        checking = true
+        statusMsg = ""
+        update = null
+        scope.launch {
+            val info = withContext(Dispatchers.IO) { UpdateChecker.check() }
+            checking = false
+            if (info == null) {
+                statusMsg = "Не удалось проверить обновления"
+            } else if (info.latestBuild <= BuildConfig.VERSION_CODE) {
+                statusMsg = "Установлена актуальная версия (${BuildConfig.VERSION_CODE})"
+            } else {
+                update = info
+            }
+        }
+    }
+
+    fun openSettingsEntry(id: String) {
+        when (id) {
+            "provider" -> showProviderDialog = true
+            "model" -> showModelDialog = true
+            "key" -> showDeepSeekKeyDialog = true
+            "balance" -> refreshBalance()
+            "baseUrl" -> showProxyDialog = true
+            "keyLink" -> keyLinkMeta = ModelCatalog.findProvider(draft.provider)
+            "theme" -> showThemeDialog = true
+            "palette" -> showPaletteDialog = true
+            "font" -> showFontDialog = true
+            "params" -> showParamsDialog = true
+            "personalization" -> showPromptDialog = true
+            "writeConfirm" -> saveNow(draft.copy(writeConfirm = !draft.writeConfirm))
+            "termuxPerm" -> permLauncher.launch(TermuxBridge.PERM_RUN_COMMAND)
+            "termuxTest" -> if (termuxPermGranted) {
+                testLog = ""; testExit = null; testBusy = false; testDur = 0
+                showTermuxTest = true
+            } else permLauncher.launch(TermuxBridge.PERM_RUN_COMMAND)
+            "updateCheck" -> checkForUpdates()
+        }
     }
 
     val themeLabel = when (draft.themeMode) {
@@ -123,12 +171,42 @@ fun SettingsScreen(
             )
         }
 
+        OutlinedTextField(
+            value = settingsQuery,
+            onValueChange = { settingsQuery = it },
+            placeholder = { Text("🔍 Поиск по настройкам") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+        )
+
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 4.dp)
         ) {
+            if (settingsQuery.isNotBlank()) {
+                val searchResults = SettingsSearch.filter(settingsQuery, draft.provider)
+                if (searchResults.isEmpty()) {
+                    Text(
+                        "Ничего не нашлось по «${settingsQuery.trim()}»",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)
+                    )
+                } else {
+                    SectionLabel("Поиск")
+                    SettingsCard(cardBg) {
+                        searchResults.forEachIndexed { idx, entry ->
+                            if (idx > 0) HorizontalDivider(color = dividerCol)
+                            SettingsRow(entry.icon, entry.title, entry.section) {
+                                settingsQuery = ""
+                                openSettingsEntry(entry.id)
+                            }
+                        }
+                    }
+                }
+            } else {
             val pMeta = ModelCatalog.findProvider(draft.provider)
             val mMeta = ModelCatalog.findModel(draft.provider, draft.activeModelLabel())
             val activeK = draft.activeKey()
@@ -143,9 +221,7 @@ fun SettingsScreen(
             SectionLabel("Ключ: ${pMeta.title}")
             SettingsCard(cardBg) {
                 if (draft.provider == "deepseek") {
-                    SettingsRow("💰", "Баланс DeepSeek", balance) {
-                        if (draft.apiKey.isNotBlank()) { balance = "Обновление…"; scope.launch { balance = withContext(Dispatchers.IO) { DeepSeekApi.fetchBalance(draft.apiKey)?.text ?: "Ошибка" } } }
-                    }
+                    SettingsRow("💰", "Баланс DeepSeek", balance) { refreshBalance() }
                     HorizontalDivider(color = dividerCol)
                 }
                 if (draft.provider == "custom") {
@@ -232,24 +308,7 @@ fun SettingsScreen(
                     icon = "ⓘ",
                     title = if (checking) "Проверяю обновления…" else "Проверить обновления",
                     value = "${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE})",
-                    onClick = {
-                        if (!checking) {
-                            checking = true
-                            statusMsg = ""
-                            update = null
-                            scope.launch {
-                                val info = withContext(Dispatchers.IO) { UpdateChecker.check() }
-                                checking = false
-                                if (info == null) {
-                                    statusMsg = "Не удалось проверить обновления"
-                                } else if (info.latestBuild <= BuildConfig.VERSION_CODE) {
-                                    statusMsg = "Установлена актуальная версия (${BuildConfig.VERSION_CODE})"
-                                } else {
-                                    update = info
-                                }
-                            }
-                        }
-                    }
+                    onClick = { checkForUpdates() }
                 )
             }
 
@@ -324,6 +383,7 @@ fun SettingsScreen(
             }
 
             Spacer(Modifier.height(24.dp))
+            }
         }
     }
 
