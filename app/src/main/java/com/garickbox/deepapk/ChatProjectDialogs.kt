@@ -34,7 +34,9 @@ internal fun ProjectFsDialog(
     onChangeFolder: () -> Unit,
     onClear: () -> Unit,
     onRollback: () -> Unit,
-    hasRollback: Boolean
+    hasRollback: Boolean,
+    onOpenCheckpoints: () -> Unit = {},
+    checkpointsCount: Int = 0
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -82,6 +84,14 @@ internal fun ProjectFsDialog(
                     ) {
                         Text("↩️ Откатить последнюю правку", fontSize = 12.5.sp, color = if (isDark) Color(0xFFFFCDD2) else Color(0xFFC62828))
                     }
+                }
+                if (checkpointsCount > 0) {
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = onOpenCheckpoints,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    ) { Text("🗂 Чекпоинты ($checkpointsCount)", fontSize = 12.5.sp) }
                 }
             }
         }

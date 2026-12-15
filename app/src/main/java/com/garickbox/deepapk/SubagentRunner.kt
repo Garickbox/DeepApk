@@ -7,11 +7,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 
 object SubagentRunner {
     private const val MAX_SUBAGENT_ROUNDS = 4
-    private const val MAX_SUBAGENT_REPORT_CHARS = 3000
+    private const val MAX_SUBAGENT_REPORT_CHARS = 2500
+    private const val SUBAGENT_TIMEOUT_MS = 90_000L
+    private const val SUBAGENT_RETRIES = 2
 
     fun extractSubagentTasks(rawText: String): List<SubagentTask> =
         com.garickbox.deepapk.extractSubagentTasks(rawText)
@@ -33,7 +36,9 @@ object SubagentRunner {
         return coroutineScope {
             val results = tasks.mapIndexed { idx, task ->
                 async(Dispatchers.IO) {
-                    val out = runSingleSubagent(ctx, settings, task, safReady)
+                    val out = withTimeoutOrNull(SUBAGENT_TIMEOUT_MS) {
+                        runSingleSubagent(ctx, settings, task, safReady)
+                    } ?: "⚠️ Таймаут субагента (90 с) — разбей задачу на меньшие шаги."
                     val done = doneCount.incrementAndGet()
                     withContext(Dispatchers.Main) {
                         onStatus("🤖 Субагенты ($done/${tasks.size})…")
@@ -58,6 +63,15 @@ object SubagentRunner {
             maxTokens = settings.maxTokens.coerceAtMost(4096),
             systemPrompt = sysPrompt
         )
+        val fbCur = settings.activeModelLabel()
+        val fbPoolSrc = ModelsApi.loadCached(ctx, settings.provider).ifEmpty { ModelCatalog.modelsFor(settings.provider) }
+        val fbPool = ModelCatalog.sortModels(settings.provider, fbPoolSrc).mapNotNull { m ->
+            val c = ModelCatalog.resolveCaps(settings.provider, m.id, m.caps)
+            if (c.isFree) m.id else null
+        }
+        val fbModels = if (settings.provider == "kilo" || settings.provider == "custom") {
+            (listOf(fbCur) + fbPool.filter { it != fbCur }).distinct().take(2)
+        } else listOf(fbCur)
         val history = mutableListOf(
             Message(role = "user", content = task.task.trim())
         )
@@ -66,22 +80,36 @@ object SubagentRunner {
         for (round in 0 until MAX_SUBAGENT_ROUNDS) {
             val buf = StringBuilder()
             var streamErr = ""
-            try {
-                DeepSeekApi.chatStream(
-                    settings = subSettings,
-                    history = history,
-                    continuation = false
-                ).collect { ev ->
-                    when (ev) {
-                        is StreamEvent.Content -> buf.append(ev.delta)
-                        is StreamEvent.Error -> streamErr = ev.msg
-                        else -> {}
+            var modelIdx = 0
+            while (modelIdx < fbModels.size) {
+                val attemptSettings = subSettings.withActiveModel(fbModels[modelIdx])
+                var attempt = 0
+                while (attempt < SUBAGENT_RETRIES) {
+                    buf.setLength(0)
+                    streamErr = ""
+                    try {
+                        DeepSeekApi.chatStream(
+                            settings = attemptSettings,
+                            history = history,
+                            continuation = false
+                        ).collect { ev ->
+                            when (ev) {
+                                is StreamEvent.Content -> buf.append(ev.delta)
+                                is StreamEvent.Error -> streamErr = ev.msg
+                                else -> {}
+                            }
+                        }
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        streamErr = e.message ?: e.javaClass.simpleName
                     }
+                    if (buf.isNotBlank() || !isTransientStreamError(streamErr)) break
+                    attempt++
+                    if (attempt < SUBAGENT_RETRIES) kotlinx.coroutines.delay(1500L)
                 }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                streamErr = e.message ?: e.javaClass.simpleName
+                if (buf.isNotBlank() || !isTransientStreamError(streamErr)) break
+                modelIdx++
             }
 
             val raw = buf.toString().trim()
@@ -113,6 +141,15 @@ object SubagentRunner {
             history.add(Message(role = "user", content = payload + nextNote))
         }
         return lastAnswer.ifBlank { "⚠️ Субагент завершил работу без итога" }.take(MAX_SUBAGENT_REPORT_CHARS)
+    }
+
+    private fun isTransientStreamError(err: String): Boolean {
+        if (err.isBlank()) return false
+        val low = err.lowercase()
+        return low.contains("timeout") || low.contains("timed out") || low.contains("429") ||
+            low.contains("502") || low.contains("503") || low.contains("504") ||
+            low.contains("connection") || low.contains("reset") || low.contains("обрыв") ||
+            low.contains("закрыто") || low.contains("сокет")
     }
 
     private fun buildSubagentSystemPrompt(task: SubagentTask, safReady: Boolean): String {

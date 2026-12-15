@@ -73,6 +73,7 @@ private sealed class ChatFeedItem(val key: String) {
     data class AssistantBlock(val msgIdx: Int, val msg: Message, val blockIdx: Int, val block: MdBlock) :
         ChatFeedItem("b_${msg.id}_$blockIdx")
     data class AssistantFooter(val msgIdx: Int, val msg: Message) : ChatFeedItem("f_${msg.id}")
+    data class Service(val msgIdx: Int, val msg: Message, val info: ServiceMessageInfo) : ChatFeedItem("s_${msg.id}")
 }
 
 internal data class TermuxRunnerState(
@@ -154,6 +155,7 @@ fun ChatScreen(
     var safRetryOps by remember { mutableStateOf<List<FsReadOp>>(emptyList()) }
     var cancelRequested by remember { mutableStateOf(false) }
     var reasoningExpanded by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var serviceExpanded by remember { mutableStateOf<Set<Long>>(emptySet()) }
 
     var contextMenuMsg by remember { mutableStateOf<Message?>(null) }
     var selectTextMsg by remember { mutableStateOf<Message?>(null) }
@@ -174,6 +176,9 @@ fun ChatScreen(
     var projectAutoTermux by remember { mutableStateOf(ProjectFs.isAutoTermux(ctx)) }
     var autoTermuxHandle by remember { mutableStateOf<TermuxJobHandle?>(null) }
     var showProjectFsDialog by remember { mutableStateOf(false) }
+    var showCheckpointsDialog by remember { mutableStateOf(false) }
+    var activeTaskPlan by remember(activeSessionId) { mutableStateOf<TaskPlan?>(TaskPlanStore.load(ctx, activeSessionId)) }
+    var taskPlanExpanded by remember(activeSessionId) { mutableStateOf(false) }
     var showOcrBaseDialog by remember { mutableStateOf(false) }
     var pendingSteering by remember { mutableStateOf("") }
     var ocrBusy by remember { mutableStateOf(false) }
@@ -538,6 +543,14 @@ fun ChatScreen(
                         DocxEngine.extractStandaloneHtmlPage(last.content)?.let { (t, h) ->
                             withContext(Dispatchers.IO) { DocxEngine.saveHtmlSilently(ctx, t, h) }
                         }
+                    }
+                    TaskPlanParser.parse(last.content)?.let { parsedPlan ->
+                        activeTaskPlan = parsedPlan
+                        TaskPlanStore.save(ctx, activeSessionId, parsedPlan)
+                        val cleanedPlan = TaskPlanParser.stripTags(messages.getOrNull(targetIdx)?.content ?: last.content)
+                        messages[targetIdx] = messages[targetIdx].copy(
+                            content = cleanedPlan.ifBlank { "— план задач обновлён" }
+                        )
                     }
                     val writeOps = ProjectFs.extractWriteOps(last.content)
                     val canContinueTool = !wasCancelled && !cancelRequested && toolDepth < ChatSafController.SAF_MAX_TOOL_DEPTH
@@ -971,7 +984,12 @@ fun ChatScreen(
                                 for (i in safeStart until safeEnd) {
                                     val msg = messages[i]
                                     if (msg.role == "user") {
-                                        add(ChatFeedItem.UserBubble(i, msg))
+                                        val serviceInfo = classifyServiceMessage(msg)
+                                        if (serviceInfo != null) {
+                                            add(ChatFeedItem.Service(i, msg, serviceInfo))
+                                        } else {
+                                            add(ChatFeedItem.UserBubble(i, msg))
+                                        }
                                     } else {
                                         if (msg.reasoning.isNotBlank()) add(ChatFeedItem.AssistantReasoning(i, msg))
                                         val stripped = stripSubagentTags(stripTermuxTags(stripDocReportForMarkdown(msg.content)), "")
@@ -1039,6 +1057,20 @@ fun ChatScreen(
                                         },
                                         onLongClick = { contextMenuMsg = item.msg }
                                     )
+                                    is ChatFeedItem.Service -> {
+                                        val m = item.msg
+                                        val expanded = m.id in serviceExpanded
+                                        ServiceTranscriptCard(
+                                            msg = m,
+                                            info = item.info,
+                                            expanded = expanded,
+                                            isDark = isDark,
+                                            onToggle = {
+                                                serviceExpanded = if (expanded) serviceExpanded - m.id else serviceExpanded + m.id
+                                            },
+                                            onLongClick = { contextMenuMsg = m }
+                                        )
+                                    }
                                     is ChatFeedItem.AssistantReasoning -> {
                                         val m = item.msg
                                         val expanded = m.id in reasoningExpanded
@@ -1186,6 +1218,54 @@ fun ChatScreen(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text("⌄", fontSize = 20.sp, color = MaterialTheme.colorScheme.onBackground)
+                            }
+                        }
+                    }
+                }
+
+                activeTaskPlan?.let { plan ->
+                    if (plan.items.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isDark) Color(0xFF1F2229) else Color(0xFFF2F4F7))
+                                .clickable { taskPlanExpanded = !taskPlanExpanded }
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = if (taskPlanExpanded) "▼ " else "▶ ",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "📋 Задачи: ${plan.doneCount}/${plan.totalCount} выполнено",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1
+                                )
+                            }
+                            val visibleItems = if (taskPlanExpanded) plan.items else plan.items.filter { !it.done }.take(3)
+                            if (visibleItems.isNotEmpty()) {
+                                Spacer(Modifier.height(6.dp))
+                                visibleItems.forEach { item ->
+                                    Text(
+                                        text = (if (item.done) "✓ " else "• ") + item.title,
+                                        fontSize = 12.sp,
+                                        color = if (item.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
+                                        maxLines = 2
+                                    )
+                                }
+                                if (!taskPlanExpanded && plan.items.count { !it.done } > 3) {
+                                    Text(
+                                        text = "… ещё ${plan.items.count { !it.done } - 3}",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -1430,7 +1510,30 @@ fun ChatScreen(
                     }
                 }
             },
-            hasRollback = rollbackInfo != null
+            hasRollback = rollbackInfo != null,
+            onOpenCheckpoints = {
+                showProjectFsDialog = false
+                showCheckpointsDialog = true
+            },
+            checkpointsCount = remember(showProjectFsDialog) { ProjectFs.listBackups(ctx).size }
+        )
+    }
+
+    if (showCheckpointsDialog) {
+        val checkpoints = remember(showCheckpointsDialog) { ProjectFs.listBackups(ctx) }
+        CheckpointViewerDialog(
+            checkpoints = checkpoints,
+            isDark = isDark,
+            canRollback = !streaming,
+            onDismiss = { showCheckpointsDialog = false },
+            onRollbackTo = { backupId ->
+                showCheckpointsDialog = false
+                scope.launch {
+                    val res = withContext(Dispatchers.IO) { ProjectFs.rollbackBackup(ctx, backupId) }
+                    if (res.ok) RepoMapCache.invalidate()
+                    Toast.makeText(ctx, res.message, Toast.LENGTH_SHORT).show()
+                }
+            }
         )
     }
 
