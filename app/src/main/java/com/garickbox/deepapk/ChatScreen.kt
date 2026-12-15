@@ -995,7 +995,7 @@ fun ChatScreen(
         // Steering: если уже стримим — кладём в буфер и показываем статус
         if (streaming) {
             if (typed.isNotBlank()) {
-                pendingSteering = if (pendingSteering.isBlank()) typed else pendingSteering + "\n---\n" + typed
+                pendingSteering = SteeringQueue.enqueue(pendingSteering, typed)
                 input = ""
                 safStatus = "💬 Уточнение пойдёт на следующий шаг"
             }
@@ -1557,7 +1557,14 @@ fun ChatScreen(
                     onOpenSkills = { showPresetsDialog = true },
                     onOpenDocx = { showDocxSetupDialog = true },
                     pendingSteering = pendingSteering,
-                    onClearSteering = { pendingSteering = "" }
+                    onClearSteering = { pendingSteering = "" },
+                    onEditSteering = { entry ->
+                        val entriesNow = SteeringQueue.splitEntries(pendingSteering)
+                        val idx = entriesNow.indexOf(entry)
+                        if (idx >= 0) pendingSteering = SteeringQueue.removeAt(pendingSteering, idx)
+                        input = if (input.isBlank()) entry else input + "\n" + entry
+                    },
+                    onRemoveSteeringAt = { idx -> pendingSteering = SteeringQueue.removeAt(pendingSteering, idx) }
                 )
             }
         }

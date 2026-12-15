@@ -59,7 +59,9 @@ internal fun ChatInputBar(
     onOpenSkills: () -> Unit = {},
     onOpenDocx: () -> Unit = {},
     pendingSteering: String = "",
-    onClearSteering: () -> Unit = {}
+    onClearSteering: () -> Unit = {},
+    onEditSteering: (String) -> Unit = {},
+    onRemoveSteeringAt: (Int) -> Unit = {}
 ) {
     val cardBg = if (isDark) Color(0xFF1A1C22) else Color(0xFFFFFFFF)
     val cardBorder = if (isDark) Color(0xFF2D3139) else Color(0xFFE6E8EE)
@@ -117,25 +119,50 @@ internal fun ChatInputBar(
         }
 
         if (pendingSteering.isNotBlank()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "↪ В очередь на следующий шаг: ${pendingSteering.take(60)}${if (pendingSteering.length > 60) "…" else ""}",
-                    fontSize = 11.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "✕",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.clickable { onClearSteering() }.padding(4.dp)
-                )
+            val steeringEntries = SteeringQueue.splitEntries(pendingSteering)
+            Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "↪ В очередь на следующий шаг (${steeringEntries.size}):",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        "✕",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.clickable { onClearSteering() }.padding(4.dp)
+                    )
+                }
+                steeringEntries.forEachIndexed { idx, entry ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            SteeringQueue.previewOf(entry),
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f).clickable { onEditSteering(entry) },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "✎",
+                            fontSize = 12.sp,
+                            color = DeepSeekBlue,
+                            modifier = Modifier.clickable { onEditSteering(entry) }.padding(4.dp)
+                        )
+                        Text(
+                            "✕",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.clickable { onRemoveSteeringAt(idx) }.padding(4.dp)
+                        )
+                    }
+                }
             }
         }
 
