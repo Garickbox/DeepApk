@@ -19,7 +19,9 @@ data class AppSettings(
     val maxTokens: Int = 32768,
     val systemPrompt: String = DEFAULT_SYSTEM_PROMPT,
     val themeMode: String = "system",
-    val fontSizeSp: Int = 15
+    val fontSizeSp: Int = 15,
+    val palette: String = "ocean",
+    val writeConfirm: Boolean = false
 ) {
     companion object {
         const val DEFAULT_SYSTEM_PROMPT =
@@ -89,7 +91,9 @@ object SettingsStore {
             maxTokens = mt,
             systemPrompt = p.getString("system_prompt", AppSettings.DEFAULT_SYSTEM_PROMPT) ?: AppSettings.DEFAULT_SYSTEM_PROMPT,
             themeMode = p.getString("theme_mode", "system") ?: "system",
-            fontSizeSp = p.getInt("font_size_sp", 15).coerceIn(12, 21)
+            fontSizeSp = p.getInt("font_size_sp", 15).coerceIn(12, 21),
+            palette = (p.getString("palette", "ocean") ?: "ocean").ifBlank { "ocean" },
+            writeConfirm = p.getBoolean("write_confirm", false)
         )
     }
 
@@ -113,6 +117,8 @@ object SettingsStore {
             .putString("system_prompt", s.systemPrompt)
             .putString("theme_mode", s.themeMode)
             .putInt("font_size_sp", s.fontSizeSp)
+            .putString("palette", s.palette)
+            .putBoolean("write_confirm", s.writeConfirm)
             .apply()
     }
 }

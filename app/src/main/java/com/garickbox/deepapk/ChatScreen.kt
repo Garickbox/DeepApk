@@ -182,6 +182,8 @@ fun ChatScreen(
     var compactionCoveredCount by remember(activeSessionId) { mutableStateOf(0) }
     var compactingNow by remember { mutableStateOf(false) }
     var sideQuestions by remember(activeSessionId) { mutableStateOf<List<SideQuestion>>(emptyList()) }
+    var fleetJobs by remember { mutableStateOf<List<Job>>(emptyList()) }
+    var pendingWrites by remember { mutableStateOf<List<FsWriteOp>?>(null) }
     var doctorChecks by remember { mutableStateOf<List<DoctorCheck>>(emptyList()) }
     var showDocxSetupDialog by remember { mutableStateOf(false) }
     var activeTaskPlan by remember(activeSessionId) { mutableStateOf<TaskPlan?>(TaskPlanStore.load(ctx, activeSessionId)) }
@@ -452,7 +454,8 @@ fun ChatScreen(
                 canAutoTermux -> ProjectFs.termuxAddendum()
                 else -> ""
             }
-            val combinedExtra = listOf(extraGlobal, fsAdd).filter { it.isNotBlank() }.joinToString("\n\n")
+            val fsAddFinal = if (settings.writeConfirm && fsAdd.isNotBlank()) fsAdd + "\nРЕЖИМ ПОДТВЕРЖДЕНИЯ ПРАВОК: fs_patch/fs_write НЕ применятся сразу — пользователь увидит диалог и нажмёт «Применить» или «Отклонить». Решение придёт следующим сообщением." else fsAdd
+            val combinedExtra = listOf(extraGlobal, fsAddFinal).filter { it.isNotBlank() }.joinToString("\n\n")
             val effectiveSettings = settings.copy(systemPrompt = staticSystem)
             // P2: один честный бюджет по реальной модели и длине статичного префикса
             val ctxTokens = ModelCatalog.resolveCaps(settings.provider, settings.activeModelLabel()).contextLength.takeIf { it > 0L }
@@ -656,7 +659,14 @@ fun ChatScreen(
                     val writeOps = ProjectFs.extractWriteOps(last.content)
                     val canContinueTool = loopSig == null && !wasCancelled && !cancelRequested && toolDepth < ChatSafController.SAF_MAX_TOOL_DEPTH
                     if (writeOps.isNotEmpty() && loopSig == null) {
-                        if (ProjectFs.isReady(ctx)) {
+                        if (settings.writeConfirm && ProjectFs.isReady(ctx) && !wasCancelled && !cancelRequested) {
+                            // T4: режим подтверждения — правки не применяем, ждём решения пользователя в диалоге
+                            pendingWrites = writeOps
+                            writeFailed = true
+                            if (canContinueTool) {
+                                feedbackParts.add("[SAF WRITE HELD] Правки (${writeOps.size} опер.) ждут подтверждения пользователя в диалоге «Подтвердить правки». Дальнейшие инструменты в этом ходе остановлены до решения.")
+                            }
+                        } else if (ProjectFs.isReady(ctx)) {
                             val wRes = try {
                                 withContext(Dispatchers.IO) { ProjectFs.applyDirect(ctx, writeOps) }
                             } catch (e: Throwable) {
@@ -722,22 +732,40 @@ fun ChatScreen(
                         if (writeFailed) {
                             feedbackParts.add("[SUBAGENTS SKIPPED] Патч SAF не применился — субагенты не запущены.")
                         } else {
-                            safStatus = "🤖 Субагенты (${subagentTasks.size})…"
-                            val report = SubagentRunner.runSubagents(
-                                ctx = ctx,
-                                settings = effectiveSettings,
-                                tasks = subagentTasks,
-                                safReady = projectAutoRead && ProjectFs.isReady(ctx),
-                                onStatus = { safStatus = it },
-                                onWorker = { w -> fleetWorkers = AgentFleet.upsert(fleetWorkers, w) }
-                            )
-                            if (!cancelRequested) {
-                                messages.getOrNull(targetIdx)?.let { curM ->
-                                    val stripped = SubagentRunner.stripSubagentTags(curM.content, "субагенты завершены")
-                                    messages[targetIdx] = curM.copy(content = stripped)
+                            // T3 (как в Aether): субагенты уходят в фон вне streamJob — основной стрим их не ждёт,
+                            // кнопка «Стоп» их не убивает. Отчёт сам придёт в контекст по завершении.
+                            safStatus = "🤖 Субагенты (${subagentTasks.size}) — в фоне…"
+                            val bgSessionId = activeSessionId
+                            val bgJob = scope.launch {
+                                val report = try {
+                                    SubagentRunner.runSubagents(
+                                        ctx = ctx,
+                                        settings = effectiveSettings,
+                                        tasks = subagentTasks,
+                                        safReady = projectAutoRead && ProjectFs.isReady(ctx),
+                                        onStatus = { safStatus = it },
+                                        onWorker = { w -> fleetWorkers = AgentFleet.upsert(fleetWorkers, w) }
+                                    )
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (e: Exception) {
+                                    "⚠️ Фоновые субагенты: ${e.message ?: e.javaClass.simpleName}"
                                 }
-                                feedbackParts.add("[SUBAGENTS REPORT]\n$report")
+                                if (activeSessionId == bgSessionId) {
+                                    messages.getOrNull(targetIdx)?.let { curM ->
+                                        val stripped = SubagentRunner.stripSubagentTags(curM.content, "субагенты завершены")
+                                        messages[targetIdx] = curM.copy(content = stripped)
+                                    }
+                                    messages.add(Message(role = "user", content = "[SUBAGENTS REPORT]\n$report"))
+                                    persistCurrentSession()
+                                    safStatus = "🤖 Фоновые субагенты завершены — отчёт в контексте"
+                                    if (!streaming) startStream(scrollAnchorIdx = messages.size - 1)
+                                } else {
+                                    safStatus = "🤖 Фоновые субагенты завершены в другой сессии — отчёт во Fleet-панели той сессии не доставлен"
+                                }
                             }
+                            fleetJobs = fleetJobs + bgJob
+                            bgJob.invokeOnCompletion { fleetJobs = fleetJobs - bgJob }
                         }
                     }
                     val termuxCmds = if (canContinueTool) extractTermuxCmds(last.content).take(2) else emptyList()
@@ -873,6 +901,36 @@ fun ChatScreen(
         }
     }
 
+    /** P6: одноходой запрос /btw — web search выключен, thinking как у основной модели, инструменты не исполняются. Объявлена ДО sendCurrentInput: Kotlin 1.9 не разрешает forward-reference локальных функций. */
+    fun runSideQuestion(question: String) {
+        val shortContext = messages.filter { (it.role == "user" || it.role == "assistant") && it.content.isNotBlank() }.takeLast(6)
+        val sideSettings = settings.copy(webSearchEnabled = false)
+        scope.launch {
+            val sb = StringBuilder()
+            var failure: String? = null
+            try {
+                DeepSeekApi.chatStream(
+                    settings = sideSettings,
+                    history = shortContext + Message(role = "user", content = "[Боковой вопрос /btw]\n$question"),
+                    continuation = false,
+                    cacheKey = activeSessionId
+                ).collect { ev ->
+                    when (ev) {
+                        is StreamEvent.Content -> sb.append(ev.delta)
+                        is StreamEvent.Error -> failure = ev.msg
+                        else -> Unit
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                failure = e.message ?: "ошибка"
+            }
+            val answer = sb.toString().trim().ifBlank { failure?.let { "Ошибка: $it" } ?: "Пустой ответ" }
+            sideQuestions = (sideQuestions + SideQuestion(question = question, answer = answer, atMs = System.currentTimeMillis())).takeLast(20)
+        }
+    }
+
     fun sendCurrentInput() {
         val typed = input.trim()
         if (typed.isEmpty() && attachments.isEmpty()) return
@@ -891,7 +949,7 @@ fun ChatScreen(
         // Steering: если уже стримим — кладём в буфер и показываем статус
         if (streaming) {
             if (typed.isNotBlank()) {
-                pendingSteering = typed
+                pendingSteering = if (pendingSteering.isBlank()) typed else pendingSteering + "\n---\n" + typed
                 input = ""
                 safStatus = "💬 Уточнение пойдёт на следующий шаг"
             }
@@ -922,36 +980,6 @@ fun ChatScreen(
         messages.add(Message(role = "user", content = payload, images = msgImages))
         persistCurrentSession()
         startStream(scrollAnchorIdx = messages.size - 1)
-    }
-
-    /** P6: одноходой запрос /btw — web search выключен, thinking как у основной модели, инструменты не исполняются. */
-    fun runSideQuestion(question: String) {
-        val shortContext = messages.filter { (it.role == "user" || it.role == "assistant") && it.content.isNotBlank() }.takeLast(6)
-        val sideSettings = settings.copy(webSearchEnabled = false)
-        scope.launch {
-            val sb = StringBuilder()
-            var failure: String? = null
-            try {
-                DeepSeekApi.chatStream(
-                    settings = sideSettings,
-                    history = shortContext + Message(role = "user", content = "[Боковой вопрос /btw]\n$question"),
-                    continuation = false,
-                    cacheKey = activeSessionId
-                ).collect { ev ->
-                    when (ev) {
-                        is StreamEvent.Content -> sb.append(ev.delta)
-                        is StreamEvent.Error -> failure = ev.msg
-                        else -> Unit
-                    }
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                failure = e.message ?: "ошибка"
-            }
-            val answer = sb.toString().trim().ifBlank { failure?.let { "Ошибка: $it" } ?: "Пустой ответ" }
-            sideQuestions = (sideQuestions + SideQuestion(question = question, answer = answer, atMs = System.currentTimeMillis())).takeLast(20)
-        }
     }
 
     /** P7: read-only диагностика для вкладки «Контекст» пульта Fleet. Во время стрима — только сохранённый снимок. */
@@ -1160,34 +1188,7 @@ fun ChatScreen(
                         val safeStart = sectorStart.coerceIn(0, messages.size)
                         val safeEnd = sectorEnd.coerceIn(safeStart, messages.size)
                         val feedItems = remember(messages.toList(), safeStart, safeEnd, streaming) {
-                            buildList<ChatFeedItem> {
-                                for (i in safeStart until safeEnd) {
-                                    val msg = messages[i]
-                                    if (msg.role == "user") {
-                                        add(ChatFeedItem.UserBubble(i, msg))
-                                    } else {
-                                        if (msg.reasoning.isNotBlank()) add(ChatFeedItem.AssistantReasoning(i, msg))
-                                        val stripped = stripSubagentTags(stripTermuxTags(stripDocReportForMarkdown(msg.content)), "")
-                                        val docRep = extractDocReport(msg.content)
-                                        if (msg.content.isBlank() && streaming && i == messages.size - 1) {
-                                            add(ChatFeedItem.AssistantPending(i, msg))
-                                        } else {
-                                            if (stripped.isNotBlank()) {
-                                                val blocks = parseMarkdownBlocksCached(stripped)
-                                                blocks.forEachIndexed { bIdx, b ->
-                                                    add(ChatFeedItem.AssistantBlock(i, msg, bIdx, b))
-                                                }
-                                            }
-                                            if (docRep != null && !docRep.isComplete) {
-                                                add(ChatFeedItem.AssistantBlock(i, msg, 9000, MdBlock.Paragraph("📄 Генерирую документ «${docRep.title}» (${msg.content.length} симв.)…")))
-                                            }
-                                        }
-                                        if ((msg.content.isNotBlank() || msg.reasoning.isNotBlank()) && !(streaming && i == messages.size - 1)) {
-                                            add(ChatFeedItem.AssistantFooter(i, msg))
-                                        }
-                                    }
-                                }
-                            }
+                            buildChatFeed(messages, safeStart, safeEnd, streaming)
                         }
 
                         LazyColumn(
@@ -1478,7 +1479,9 @@ fun ChatScreen(
                     onSend = { sendCurrentInput() },
                     onSteer = { sendCurrentInput() },
                     onOpenSkills = { showPresetsDialog = true },
-                    onOpenDocx = { showDocxSetupDialog = true }
+                    onOpenDocx = { showDocxSetupDialog = true },
+                    pendingSteering = pendingSteering,
+                    onClearSteering = { pendingSteering = "" }
                 )
             }
         }
@@ -1515,6 +1518,7 @@ fun ChatScreen(
                     if (!cancelled) safStatus = ""
                 }
             },
+            onStopAllWorkers = { fleetJobs.forEach { it.cancel() }; fleetJobs = emptyList() },
             onInsertToContext = { w ->
                 showFleetDialog = false
                 messages.add(Message(role = "user", content = AgentFleet.buildReportText(listOf(w))))
@@ -1537,6 +1541,30 @@ fun ChatScreen(
                     if (res.ok) RepoMapCache.invalidate()
                     Toast.makeText(ctx, res.message, Toast.LENGTH_SHORT).show()
                 }
+            }
+        )
+    }
+
+    pendingWrites?.let { ops ->
+        WriteConfirmDialog(
+            ops = ops,
+            isDark = isDark,
+            onApply = {
+                pendingWrites = null
+                scope.launch {
+                    val res = withContext(Dispatchers.IO) { ProjectFs.applyDirect(ctx, ops) }
+                    RepoMapCache.invalidate()
+                    messages.add(Message(role = "user", content = if (res.ok) "[SAF WRITE OK] ${res.message} — применено по подтверждению пользователя." else "[SAF WRITE ERROR] ${res.message}"))
+                    persistCurrentSession()
+                    if (!streaming) startStream(scrollAnchorIdx = messages.size - 1)
+                }
+            },
+            onReject = {
+                pendingWrites = null
+                val paths = ops.joinToString(", ") { it.path }
+                messages.add(Message(role = "user", content = "[SAF WRITE REJECTED] Пользователь отклонил правки: $paths. Не повторяй те же правки без изменений — предложи другой вариант или спроси, что поправить."))
+                persistCurrentSession()
+                if (!streaming) startStream(scrollAnchorIdx = messages.size - 1)
             }
         )
     }

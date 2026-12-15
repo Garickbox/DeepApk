@@ -9,8 +9,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,31 +18,7 @@ import androidx.compose.ui.graphics.Color
 
 val DeepSeekBlue = Color(0xFF4D6BFE)
 
-private val DeepDarkColors = darkColorScheme(
-    primary = DeepSeekBlue,
-    onPrimary = Color.White,
-    background = Color(0xFF111215),
-    onBackground = Color(0xFFE7E9EE),
-    surface = Color(0xFF181A1F),
-    onSurface = Color(0xFFE7E9EE),
-    surfaceVariant = Color(0xFF23262E),
-    onSurfaceVariant = Color(0xFF9EA6B5),
-    primaryContainer = Color(0xFF232B42),
-    onPrimaryContainer = Color(0xFFE8EEFF)
-)
-
-private val DeepLightColors = lightColorScheme(
-    primary = DeepSeekBlue,
-    onPrimary = Color.White,
-    background = Color(0xFFFFFFFF),
-    onBackground = Color(0xFF1A1C1E),
-    surface = Color(0xFFF5F6F8),
-    onSurface = Color(0xFF1A1C1E),
-    surfaceVariant = Color(0xFFF0F2F6),
-    onSurfaceVariant = Color(0xFF6B7280),
-    primaryContainer = Color(0xFFEFF4FF),
-    onPrimaryContainer = Color(0xFF1A1C1E)
-)
+// Цветовые схемы переехали в ThemePalettes.kt (T2): палитра выбирается в настройках.
 
 class MainActivity : ComponentActivity() {
     private var incomingShareState = mutableStateOf<IncomingShare?>(null)
@@ -70,13 +44,14 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
         setContent {
             var themeMode by remember { mutableStateOf(SettingsStore.load(this).themeMode) }
+            var paletteId by remember { mutableStateOf(SettingsStore.load(this).palette) }
             val sysDark = isSystemInDarkTheme()
             val isDark = when (themeMode) {
                 "dark" -> true
                 "light" -> false
                 else -> sysDark
             }
-            MaterialTheme(colorScheme = if (isDark) DeepDarkColors else DeepLightColors) {
+            MaterialTheme(colorScheme = if (isDark) ThemePalettes.darkScheme(paletteId) else ThemePalettes.lightScheme(paletteId)) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -97,6 +72,7 @@ class MainActivity : ComponentActivity() {
                         "settings" -> SettingsScreen(
                             isDark = isDark,
                             onThemeChange = { themeMode = it },
+                            onPaletteChange = { paletteId = it },
                             onBack = { screen = "chat" }
                         )
                     }

@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 fun SettingsScreen(
     isDark: Boolean,
     onThemeChange: (String) -> Unit,
+    onPaletteChange: (String) -> Unit,
     onBack: () -> Unit
 ) {
     val ctx = LocalContext.current
@@ -50,6 +51,7 @@ fun SettingsScreen(
     var showDeepSeekKeyDialog by remember { mutableStateOf(false) }
     var showModelDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showPaletteDialog by remember { mutableStateOf(false) }
     var showFontDialog by remember { mutableStateOf(false) }
     var showParamsDialog by remember { mutableStateOf(false) }
     var showTermuxTest by remember { mutableStateOf(false) }
@@ -166,6 +168,13 @@ fun SettingsScreen(
                 )
                 HorizontalDivider(color = dividerCol)
                 SettingsRow(
+                    icon = "🎨",
+                    title = "Цветовая палитра",
+                    value = ThemePalettes.find(draft.palette).title,
+                    onClick = { showPaletteDialog = true }
+                )
+                HorizontalDivider(color = dividerCol)
+                SettingsRow(
                     icon = "AA",
                     title = "Размер шрифта",
                     value = fontLabel,
@@ -184,6 +193,13 @@ fun SettingsScreen(
                     title = "Персонализация",
                     value = if (draft.systemPrompt.trim() == AppSettings.DEFAULT_SYSTEM_PROMPT.trim()) "По умолчанию" else draft.systemPrompt.take(18) + "…",
                     onClick = { showPromptDialog = true }
+                )
+                HorizontalDivider(color = dividerCol)
+                SettingsRow(
+                    icon = "✏️",
+                    title = "Подтверждать правки",
+                    value = if (draft.writeConfirm) "Диалог перед каждой правкой" else "Автоматически",
+                    onClick = { saveNow(draft.copy(writeConfirm = !draft.writeConfirm)) }
                 )
             }
 
@@ -404,6 +420,19 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(onClick = { showPromptDialog = false }) { Text("Отмена") }
             }
+        )
+    }
+    if (showPaletteDialog) {
+        ChoiceDialog(
+            title = "Цветовая палитра",
+            items = ThemePalettes.ALL.map { it.id to it.title },
+            selected = draft.palette,
+            onSelect = { pid ->
+                saveNow(draft.copy(palette = pid))
+                onPaletteChange(pid)
+                showPaletteDialog = false
+            },
+            onDismiss = { showPaletteDialog = false }
         )
     }
     if (showThemeDialog) {

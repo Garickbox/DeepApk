@@ -63,6 +63,7 @@ internal fun AgentFleetModal(
     isDark: Boolean,
     onDismiss: () -> Unit,
     onManualRun: (String, String) -> Unit,
+    onStopAllWorkers: () -> Unit = {},
     onInsertToContext: (FleetWorkerState) -> Unit,
     sideQuestions: List<SideQuestion> = emptyList(),
     onInsertSideQuestion: (SideQuestion) -> Unit = {},
@@ -184,6 +185,16 @@ internal fun AgentFleetModal(
                                     ) {
                                         Text(if (canRunManual) "▶ Запустить субагента" else "Запуск недоступен во время стрима", fontSize = 12.5.sp)
                                     }
+                                }
+                            }
+
+                            if (active > 0) {
+                                OutlinedButton(
+                                    onClick = onStopAllWorkers,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("⏹ Остановить всех фоновых ($active)", fontSize = 12.5.sp)
                                 }
                             }
 

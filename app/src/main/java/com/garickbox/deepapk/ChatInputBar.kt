@@ -57,7 +57,9 @@ internal fun ChatInputBar(
     onSend: () -> Unit,
     onSteer: () -> Unit,
     onOpenSkills: () -> Unit = {},
-    onOpenDocx: () -> Unit = {}
+    onOpenDocx: () -> Unit = {},
+    pendingSteering: String = "",
+    onClearSteering: () -> Unit = {}
 ) {
     val cardBg = if (isDark) Color(0xFF1A1C22) else Color(0xFFFFFFFF)
     val cardBorder = if (isDark) Color(0xFF2D3139) else Color(0xFFE6E8EE)
@@ -111,6 +113,29 @@ internal fun ChatInputBar(
                         }
                     }
                 }
+            }
+        }
+
+        if (pendingSteering.isNotBlank()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "↪ В очередь на следующий шаг: ${pendingSteering.take(60)}${if (pendingSteering.length > 60) "…" else ""}",
+                    fontSize = 11.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "✕",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.clickable { onClearSteering() }.padding(4.dp)
+                )
             }
         }
 
