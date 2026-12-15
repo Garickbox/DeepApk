@@ -38,7 +38,7 @@
 ## 3. ГРАБЛИ KOTLIN / COMPOSE / ТЕСТОВ (ПРОВЕРЯЙ ДО ПУША!)
 - **Нет `material-icons-core`:** в `app/build.gradle.kts` нет `Icons`! **ЗАПРЕЩЕНЫ `Icon(...)` и `Icons.Default.*`** — используй `Text("↪", ...)` / emoji в едином стиле (`↑`, `■`).
 - **Regex только raw:** любой `Regex` с `\s`, `\b`, `\d`, `\w` пиши **ТОЛЬКО в тройных кавычках** `Regex("""...""")` (`\s` в обычных `"..."` вызывает `Illegal escape`).
-- **Блочные функции `{ ... }`:** если возвращаемый тип не `Unit`, в конце ОБЯЗАТЕЛЕН явный `return ...`.
+- **Блочные vs expression-body функции:** в `{ ... }` при типе не `Unit` нужен `return ...` в конце; а в `= try { ... }` (expression body) `return` внутри **ЗАПРЕЩЁН** — пиши `{ return try { ... } }`.
 - **Чистые JVM-тесты (`app/src/test/`):** там ТОЛЬКО `junit:4.13.2` (без Robolectric и без Android mock). **ЗАПРЕЩЕНО вызывать `org.json.*`, `android.*`, `Uri`, `Log` в `app/src/test/`** — падает с `Method ... not mocked`! Для тестирования выноси чистую Kotlin-логику.
 - **SAF / File API:** `DocumentsContract.deleteDocument` принимает `Uri` (`buildDocumentUriUsingTree`), а не `docId: String` — в `ProjectFs` уже есть `deleteRelPath(ctx, path)`. Не пиши самописный `File.deleteRecursively()` (есть в stdlib).
 - **Прочее:** `BasicTextField` -> `decorationBox = { inner -> ... }`; без 8-значных `\uXXXXXXXX`; в `DocxEngine.kt` абзацы строго `left`; `rish -c "..."` с `</dev/null`; не `pkill -f` на себя; при правке `skills/*.md` **всегда +1 к `CURRENT_VER` в `PresetStore.kt`**.
@@ -46,7 +46,7 @@
 ## 4. КОМПАКТНАЯ КАРТА ПРОЕКТА (`app/src/`)
 - **Агент и SAF:** `ChatScreen.kt` (чат, `pendingSteering`, цикл SAF/Termux + `AUTO-NUDGE`), `ChatSafController.kt` (`SAF_MAX_TOOL_DEPTH = 40`), `ProjectFs.kt` (`fs_tree/map/grep/read/patch/write`, `FuzzyEdit`, чекпоинты `saf_backups` + `rollbackBackup`/`latestBackupId`), `TermuxBridge.kt`, `ChatHistory.kt` (`capHistory`, `shrinkStaleToolOutputs`).
 - **Сеть и модели:** `DeepSeekApi.kt`, `ModelsApi.kt`, `ModelCatalog.kt`, `ChatStore.kt`.
-- **UI и настройки:** `MainActivity.kt`, `ChatTopBar.kt`, `ChatInputBar.kt`, `ChatMessageCards.kt`, `ChatProjectDialogs.kt`, `Chat*Dialogs.kt`, `ChatDrawer.kt`, `ChatWidgets.kt`, `ChatTermuxRunner.kt`, `MarkdownRenderer.kt`, `DocxEngine.kt`, `AttachmentHelper.kt`, `UserAttachments.kt`, `OcrCache.kt`, `Settings*.kt`, `PresetStore.kt` (`CURRENT_VER = 23`) + `assets/skills/*.md`, `SkillPackage.kt`, `UpdateChecker.kt`.
+- **UI и настройки:** `MainActivity.kt`, `ChatTopBar.kt`, `ChatInputBar.kt`, `ChatMessageCards.kt`, `ChatProjectDialogs.kt`, `Chat*Dialogs.kt`, `ChatDrawer.kt`, `ChatWidgets.kt`, `ChatTermuxRunner.kt`, `MarkdownRenderer.kt`, `DocxEngine.kt`, `AttachmentHelper.kt`, `UserAttachments.kt`, `OcrCache.kt`, `Settings*.kt`, `PresetStore.kt` (`CURRENT_VER = 24`) + `assets/skills/*.md`, `SkillPackage.kt`, `UpdateChecker.kt`.
 - **Тесты (`app/src/test/java/com/garickbox/deepapk/`):** `ChatHistoryTest`, `MarkdownRendererTest`, `PresetStoreTest`, `ProjectFsParserTest`, `ProjectFsPureTest`, `SkillPackageTest`, `TermuxBridgeTest`, `UserAttachmentsTest`.
 
 ## 5. САМООБУЧЕНИЕ

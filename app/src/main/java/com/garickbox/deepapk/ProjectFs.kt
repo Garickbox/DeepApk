@@ -720,7 +720,8 @@ object ProjectFs {
         return if (items.size > 5) filesDesc.joinToString(", ") + " …" else filesDesc.joinToString(", ")
     }
 
-    fun rollbackBackup(ctx: Context, backupId: String): FsApplyResult = try {
+    fun rollbackBackup(ctx: Context, backupId: String): FsApplyResult {
+        return try {
         val backupDir = File(ctx.filesDir, "saf_backups/$backupId")
         if (!backupDir.exists()) return FsApplyResult(false, "Чекпоинт не найден: $backupId")
         val manifest = JSONArray(File(backupDir, "manifest.json").readText())
@@ -745,9 +746,10 @@ object ProjectFs {
             }
         }
         backupDir.deleteRecursively()
-        FsApplyResult(true, "Откат выполнен (${manifest.length()} файл.)")
-    } catch (e: Throwable) {
-        FsApplyResult(false, "Ошибка отката: " + (e.message ?: e.javaClass.simpleName))
+            FsApplyResult(true, "Откат выполнен (${manifest.length()} файл.)")
+        } catch (e: Throwable) {
+            FsApplyResult(false, "Ошибка отката: " + (e.message ?: e.javaClass.simpleName))
+        }
     }
 
     fun latestBackupId(ctx: Context): Pair<String, String>? {
