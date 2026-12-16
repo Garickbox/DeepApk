@@ -3,12 +3,14 @@ package com.garickbox.deepapk
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,15 +25,8 @@ import androidx.compose.ui.unit.sp
 
 private fun ColorScheme.isDark(): Boolean {
     val c = surface
-    val (r, g, b, _) = c
-    return r * 0.299f + g * 0.587f + b * 0.114f < 0.5f
+    return c.red * 0.299f + c.green * 0.587f + c.blue * 0.114f < 0.5f
 }
-
-/** Фон стеклянной поверхности (полупрозрачный surface). */
-internal val GlassBackground: Color = Color(0xFF181A1F).copy(alpha = 0.82f)
-
-/** Обводка стеклянной поверхности. */
-internal val GlassBorder: Color = Color(0x33000000)
 
 /** Акцент в стиле DeepSeek (#4D6BFE) — используется во всём приложении. */
 val GlassAccent = Color(0xFF4D6BFE)
@@ -47,7 +42,7 @@ internal fun glassBorderInt(isDark: Boolean): Int {
 internal fun glassChipOutlineInt(isActive: Boolean, isDark: Boolean): Int {
     return if (isActive) {
         val base = 0xFF4D6BFE.toInt()
-        val alpha = if (isDark) 0.8f else 0.8f
+        val alpha = 0.8f
         ((alpha * 255f).toInt() shl 24) or (base and 0x00FFFFFF)
     } else {
         glassBorderInt(isDark)
@@ -63,18 +58,21 @@ internal val GlassChipDefaultSizeDp: Float = 36f
 fun GlassSurface(
     modifier: Modifier = Modifier,
     shape: RoundedCornerShape = RoundedCornerShape(16.dp),
-    background: Color = GlassBackground,
+    background: Color = Color.Unspecified,
     elevation: Float = 6f,
     blur: Float = 0f,
     content: @Composable () -> Unit
 ) {
+    val dark = MaterialTheme.colorScheme.isDark()
+    val resolvedBg = if (background != Color.Unspecified) background
+    else MaterialTheme.colorScheme.surface.copy(alpha = GlassBackgroundAlpha)
+    val resolvedBorder = Color(glassBorderInt(dark))
     Box(
         modifier = modifier
+            .shadow(elevation.dp, shape)
             .clip(shape)
-            .background(background)
-            .border(1.dp, GlassBorder, shape)
-            .shadow(elevation.dp, shape),
-        contentAlignment = Alignment.Center
+            .background(resolvedBg)
+            .border(1.dp, resolvedBorder, shape)
     ) {
         content()
     }
@@ -90,14 +88,16 @@ fun GlassChip(
     content: @Composable () -> Unit
 ) {
     val dark = MaterialTheme.colorScheme.isDark()
-    val bg = if (active) GlassAccent.copy(alpha = if (dark) 0.28f else 0.14f) else GlassBackground
-    val border = if (active) GlassAccent.copy(alpha = 0.8f) else GlassBorder
+    val bg = if (active) GlassAccent.copy(alpha = if (dark) 0.28f else 0.14f)
+    else MaterialTheme.colorScheme.surface.copy(alpha = GlassBackgroundAlpha)
+    val border = Color(glassChipOutlineInt(active, dark))
+    val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = modifier
             .size(sizeDp.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(shape)
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(12.dp))
+            .border(1.dp, border, shape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -113,50 +113,56 @@ fun GlassActionRow(
     onCopy: () -> Unit = {},
     onRetry: () -> Unit = {},
     onContinue: () -> Unit = {},
-    content: @Composable () -> Unit
+    content: @Composable RowScope.() -> Unit
 ) {
+    val dark = MaterialTheme.colorScheme.isDark()
+    val bg = MaterialTheme.colorScheme.surface.copy(alpha = GlassBackgroundAlpha)
+    val border = Color(glassBorderInt(dark))
+    val shape = RoundedCornerShape(12.dp)
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(GlassBackground)
-            .border(1.dp, GlassBorder, RoundedCornerShape(12.dp))
-            .shadow(2.dp, RoundedCornerShape(12.dp)),
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+            .fillMaxWidth()
+            .shadow(2.dp, shape)
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, border, shape)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         GlassChip(
             active = false,
-            sizeDp = 32f,
+            sizeDp = 30f,
             onClick = onCopy
         ) {
             Text(
-                text = "📋",
-                fontSize = 15.sp,
+                text = "❐",
+                fontSize = 14.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         GlassChip(
             active = false,
-            sizeDp = 32f,
+            sizeDp = 30f,
             onClick = onRetry
         ) {
             Text(
                 text = "↻",
-                fontSize = 16.sp,
+                fontSize = 15.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         GlassChip(
             active = active,
-            sizeDp = 32f,
+            sizeDp = 30f,
             onClick = onContinue
         ) {
             Text(
-                text = "▶",
-                fontSize = 15.sp,
-                color = if (active) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant
+                text = if (active) "⏭" else "▶",
+                fontSize = 14.sp,
+                color = if (active) GlassAccent else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Box(Modifier.fillMaxWidth()) { content() }
+        content()
     }
 }

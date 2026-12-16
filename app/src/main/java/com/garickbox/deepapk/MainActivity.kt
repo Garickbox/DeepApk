@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
                             onConsumeShare = { incomingShareState.value = null },
                             incomingSkill = incomingSkillState.value,
                             onConsumeSkill = { incomingSkillState.value = null },
+                            onPaletteChange = { paletteId = it },
                             onOpenSettings = { screen = "settings" }
                         )
                         "settings" -> SettingsScreen(

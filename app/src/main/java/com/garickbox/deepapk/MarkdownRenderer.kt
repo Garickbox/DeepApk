@@ -236,7 +236,7 @@ private val HTML_TAG_SKIP_REGEX = Regex(
     RegexOption.IGNORE_CASE
 )
 private val HTML_ANCHOR_REGEX = Regex(
-    "<a\\s+[^>]*href\\s*=\\s*[\"']([^\"']+)[\"']>([\\s\\S]*?)</a>",
+    "<a\\s+[^>]*href\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>([\\s\\S]*?)</a>",
     RegexOption.IGNORE_CASE
 )
 private val BARE_URL_REGEX = Regex("https?://[^\\s<>\"']+")
@@ -582,6 +582,7 @@ fun RenderMdBlock(
                 fontSize = size,
                 fontWeight = FontWeight.Bold,
                 color = textColor,
+                fontFamily = fontFamily,
                 lineHeight = (size.value + 5).sp
             )
         }
@@ -607,6 +608,7 @@ fun RenderMdBlock(
                     text = styled,
                     fontSize = (fontSizeSp - 1).sp,
                     color = textColor.copy(alpha = 0.8f),
+                    fontFamily = fontFamily,
                     lineHeight = (fontSizeSp + 5).sp
                 )
             }
@@ -631,8 +633,9 @@ fun RenderMdBlock(
                     text = styled,
                     fontSize = fontSizeSp.sp,
                     color = textColor,
+                    fontFamily = fontFamily,
                     lineHeight = (fontSizeSp + 7).sp,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
@@ -645,6 +648,7 @@ fun RenderMdBlock(
                 text = styled,
                 fontSize = fontSizeSp.sp,
                 color = textColor,
+                fontFamily = fontFamily,
                 lineHeight = (fontSizeSp + 7).sp
             )
         }
@@ -664,7 +668,7 @@ fun RenderMdBlock(
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Таблица", fontSize = 11.5.sp, color = codeHeaderText, modifier = Modifier.fillMaxWidth())
+                    Text("Таблица", fontSize = 11.5.sp, color = codeHeaderText, modifier = Modifier.weight(1f))
                     Text(
                         "❐ Excel (TSV)",
                         fontSize = 11.5.sp,
@@ -735,16 +739,11 @@ fun RenderMdBlock(
             GlassSurface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                background = codeBg.copy(alpha = 0.9f),
+                background = codeBg.copy(alpha = 0.92f),
                 elevation = 3f,
                 blur = 6f,
                 content = {
-                    Column(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .border(1.dp, codeBorder, RoundedCornerShape(14.dp))
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -755,7 +754,7 @@ fun RenderMdBlock(
                                 text = codeBlock.lang.ifBlank { "code" },
                                 fontSize = 12.sp,
                                 color = codeHeaderText,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.weight(1f)
                             )
                             val langLow = codeBlock.lang.trim().lowercase()
                             if (langLow in setOf("html", "htm", "svg")) {

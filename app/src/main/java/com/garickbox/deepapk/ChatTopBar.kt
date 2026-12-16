@@ -115,7 +115,7 @@ internal fun ChatTopBar(
         }
 
         Spacer(Modifier.width(6.dp))
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = activeTitle,
                 fontSize = 15.5.sp,
@@ -269,7 +269,7 @@ internal fun ChatTopBar(
             DropdownMenu(expanded = showSettingsMenu, onDismissRequest = { showSettingsMenu = false }) {
                 DropdownMenuItem(
                     text = { Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Температура", fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
+                        Text("Температура", fontSize = 13.sp, modifier = Modifier.weight(1f))
                         Text("${"%.1f".format(settings.temperature)}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } },
                     onClick = {
@@ -281,7 +281,7 @@ internal fun ChatTopBar(
                 )
                 DropdownMenuItem(
                     text = { Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Макс. токены", fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
+                        Text("Макс. токены", fontSize = 13.sp, modifier = Modifier.weight(1f))
                         Text("${settings.maxTokens / 1024}K", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } },
                     onClick = {
@@ -296,7 +296,7 @@ internal fun ChatTopBar(
                 )
                 DropdownMenuItem(
                     text = { Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Стиль чата", fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
+                        Text("Стиль чата", fontSize = 13.sp, modifier = Modifier.weight(1f))
                         Text(settings.chatStyleLabel(), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } },
                     onClick = {
@@ -307,7 +307,7 @@ internal fun ChatTopBar(
                 )
                 DropdownMenuItem(
                     text = { Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Тема оформления", fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
+                        Text("Тема оформления", fontSize = 13.sp, modifier = Modifier.weight(1f))
                         Text(ThemePalettes.find(settings.palette).title, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } },
                     onClick = {
@@ -327,18 +327,18 @@ internal fun ChatTopBar(
         }
 
                 Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .border(1.5.dp, barIconColor.copy(alpha = 0.75f), CircleShape)
-                .clickable { onNewChat() },
-            contentAlignment = Alignment.Center
-        ) {
-            Text("+", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = barIconColor)
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .border(1.5.dp, barIconColor.copy(alpha = 0.75f), CircleShape)
+                        .clickable { onNewChat() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("+", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = barIconColor)
+                }
+            }
         }
-    }
-}
-)
+    )
 }
 
 
@@ -350,40 +350,42 @@ internal fun ChatStatusBanners(
 ) {
     if (safStatus.isNotBlank()) {
         GlassSurface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
             shape = RoundedCornerShape(12.dp),
+            background = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f),
             elevation = 2f,
             blur = 4f,
             content = {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = GlassAccent)
                     Spacer(Modifier.width(8.dp))
-                    Text("📂 $safStatus", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text("📂 $safStatus", fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
             }
         )
     }
     if (error.isNotBlank()) {
         GlassSurface(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 150.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp).heightIn(max = 150.dp),
             shape = RoundedCornerShape(12.dp),
+            background = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.90f),
             elevation = 2f,
             blur = 4f,
             content = {
                 Row(
-                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.Top
                 ) {
                     Text(
                         "❌ $error",
                         fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())
                     )
                     Text(
                         "✕",
                         fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.clickable { onClearError() }.padding(4.dp)
                     )
                 }

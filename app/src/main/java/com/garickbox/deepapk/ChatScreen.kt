@@ -100,6 +100,7 @@ fun ChatScreen(
     onConsumeShare: () -> Unit = {},
     incomingSkill: SkillPackage? = null,
     onConsumeSkill: () -> Unit = {},
+    onPaletteChange: (String) -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     val ctx = LocalContext.current
@@ -1378,6 +1379,7 @@ fun ChatScreen(
                     onPaletteChange = { newPalette ->
                         settings = settings.copy(palette = newPalette)
                         SettingsStore.save(ctx, settings)
+                        onPaletteChange(newPalette)
                     }
                 )
                 ChatStatusBanners(safStatus = safStatus, error = error, onClearError = { error = "" })

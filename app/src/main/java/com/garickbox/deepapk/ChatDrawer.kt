@@ -62,7 +62,7 @@ internal fun ChatDrawerSheet(
                                     color = MaterialTheme.colorScheme.onBackground
                                 ),
                                 cursorBrush = SolidColor(DeepSeekBlue),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.weight(1f),
                                 decorationBox = { inner ->
                                     Box {
                                         if (drawerSearch.isEmpty()) {
@@ -88,7 +88,7 @@ internal fun ChatDrawerSheet(
 
                         Spacer(Modifier.height(12.dp))
 
-                        LazyColumn(Modifier.fillMaxWidth()) {
+                        LazyColumn(Modifier.weight(1f)) {
                             items(filteredSessions.size, key = { filteredSessions[it].id }) { i ->
                                 val s = filteredSessions[i]
                                 val selected = s.id == activeSessionId
@@ -101,7 +101,7 @@ internal fun ChatDrawerSheet(
                                             onCloseDrawer()
                                         },
                                     shape = RoundedCornerShape(14.dp),
-                                    background = if (selected) DeepSeekBlue.copy(alpha = 0.18f) else GlassBackground,
+                                    background = if (selected) DeepSeekBlue.copy(alpha = 0.16f) else Color.Unspecified,
                                     elevation = 2f,
                                     blur = 6f,
                                     content = {
@@ -125,19 +125,18 @@ internal fun ChatDrawerSheet(
                                                     text = firstChar,
                                                     fontSize = 15.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = if (selected) Color.Black else MaterialTheme.colorScheme.onSurface
+                                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
                                                 )
                                             }
                                             Spacer(Modifier.width(10.dp))
-                                            Column(modifier = Modifier.fillMaxWidth()) {
+                                            Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = s.title,
                                                     fontSize = 14.5.sp,
                                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    color = if (selected) Color.Black else MaterialTheme.colorScheme.onBackground
+                                                    color = if (selected) DeepSeekBlue else MaterialTheme.colorScheme.onBackground
                                                 )
                                                 val preview = s.messages.lastOrNull()?.content?.take(40) ?: ""
                                                 if (preview.isNotEmpty()) {
@@ -146,7 +145,7 @@ internal fun ChatDrawerSheet(
                                                         fontSize = 11.5.sp,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis,
-                                                        color = if (selected) Color.Black.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                 }
                                             }
@@ -193,7 +192,7 @@ internal fun ChatDrawerSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("📚", fontSize = 16.sp, modifier = Modifier.width(34.dp))
-                            Column(Modifier.fillMaxWidth()) {
+                            Column(Modifier.weight(1f)) {
                                 Text("База OCR", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                                 Text(
                                     "офлайн-кеш распознанных страниц",
@@ -216,7 +215,7 @@ internal fun ChatDrawerSheet(
                         ) {
                             DeepWhaleLogo(sizeDp = 34)
                             Spacer(Modifier.width(10.dp))
-                            Column(Modifier.fillMaxWidth()) {
+                            Column(Modifier.weight(1f)) {
                                 Text("DeepApk · ${BuildConfig.VERSION_NAME}", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                                 Text(
                                     if (settings.provider == "deepseek" && balanceText.isNotBlank()) "Баланс: $balanceText"

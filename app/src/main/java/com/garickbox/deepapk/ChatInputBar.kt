@@ -67,26 +67,20 @@ internal fun ChatInputBar(
     val cardBg = if (isDark) Color(0xFF1A1C22) else Color(0xFFFFFFFF)
     val cardBorder = if (isDark) Color(0xFF2D3139) else Color(0xFFE6E8EE)
 
-    Column(
+    GlassSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-            .shadow(2.dp, RoundedCornerShape(24.dp))
-            .clip(RoundedCornerShape(24.dp))
-            .border(1.dp, cardBorder, RoundedCornerShape(24.dp))
-            .background(cardBg)
-            .padding(horizontal = 14.dp, vertical = 12.dp)
-    ) {
-        GlassSurface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            elevation = 2f,
-            blur = 8f,
-            content = {
-                Column(
-                    modifier = Modifier
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                ) {
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        shape = RoundedCornerShape(24.dp),
+        background = cardBg.copy(alpha = 0.92f),
+        elevation = 3f,
+        blur = 8f,
+        content = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            ) {
                     if (attachments.isNotEmpty()) {
                         Row(
                             modifier = Modifier
@@ -137,7 +131,7 @@ internal fun ChatInputBar(
                                     "↪ В очередь на следующий шаг (${steeringEntries.size}):",
                                     fontSize = 11.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.weight(1f)
                                 )
                                 Text(
                                     "✕",
@@ -155,7 +149,7 @@ internal fun ChatInputBar(
                                         SteeringQueue.previewOf(entry),
                                         fontSize = 11.5.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.fillMaxWidth().clickable { onEditSteering(entry) },
+                                        modifier = Modifier.weight(1f).clickable { onEditSteering(entry) },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -197,7 +191,7 @@ internal fun ChatInputBar(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             ModePill(
@@ -319,6 +313,5 @@ internal fun ChatInputBar(
                     }
                 }
             }
-        )
-    }
+    )
 }

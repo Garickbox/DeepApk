@@ -153,7 +153,7 @@ internal fun UserBubbleCard(
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
@@ -243,10 +243,10 @@ internal fun AssistantReasoningCard(
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow))
+            .shadow(3.dp, RoundedCornerShape(12.dp))
             .clip(RoundedCornerShape(12.dp))
             .background(thoughtBg.copy(alpha = 0.88f))
-            .border(BorderStroke(1.dp, DeepSeekBlue.copy(alpha = 0.25f)))
-            .shadow(3.dp, RoundedCornerShape(12.dp))
+            .border(BorderStroke(1.dp, DeepSeekBlue.copy(alpha = 0.25f)), RoundedCornerShape(12.dp))
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         Text(
@@ -294,10 +294,10 @@ internal fun ServiceTranscriptCard(
         modifier = Modifier
             .fillMaxWidth()
             .animateContentSize(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow))
+            .shadow(2.dp, RoundedCornerShape(12.dp))
             .clip(RoundedCornerShape(12.dp))
             .background(bg.copy(alpha = 0.88f))
-            .border(BorderStroke(1.dp, bar.copy(alpha = 0.5f)))
-            .shadow(2.dp, RoundedCornerShape(12.dp))
+            .border(BorderStroke(1.dp, bar.copy(alpha = 0.5f)), RoundedCornerShape(12.dp))
             .combinedClickable(onClick = onToggle, onLongClick = onLongClick)
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
@@ -310,7 +310,7 @@ internal fun ServiceTranscriptCard(
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
                 Text(
                     text = info.title,
                     fontSize = 12.5.sp,
@@ -408,7 +408,7 @@ internal fun AssistantFooterCard(
                         onClick = { DocxEngine.openHtmlInBrowser(ctx, docRep.title, DocxEngine.buildPreviewHtml(docRep)) },
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.weight(1f)
                     ) { Text("🌐 Посмотреть", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     Button(
                         enabled = !buildingDocx,
@@ -424,7 +424,7 @@ internal fun AssistantFooterCard(
                         },
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.weight(1f)
                     ) { Text(if (buildingDocx) "⏳ Сборка…" else "📥 Скачать .docx", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
@@ -437,8 +437,8 @@ internal fun AssistantFooterCard(
                 Text("⚠️ Документ не завершён (ответ оборвался до </doc_report>) — можно сохранить уже готовую часть как черновик.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { DocxEngine.openHtmlInBrowser(ctx, dr.title, DocxEngine.buildPreviewHtml(dr)) }, shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), modifier = Modifier.fillMaxWidth()) { Text("🌐 Черновик HTML", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    Button(enabled = !buildingDocx, onClick = { buildingDocx = true; scope.launch { val bytes = withContext(Dispatchers.Default) { DocxEngine.buildDocxBytes(ctx, dr) }; val mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"; val uri = DocxEngine.saveExportAndNotify(ctx, "${dr.title}_черновик.docx", mime, bytes); buildingDocx = false; if (uri != null) DocxEngine.openUri(ctx, uri, mime) } }, shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), modifier = Modifier.fillMaxWidth()) { Text(if (buildingDocx) "⏳ Сборка…" else "📥 Собрать .docx (черновик)", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    OutlinedButton(onClick = { DocxEngine.openHtmlInBrowser(ctx, dr.title, DocxEngine.buildPreviewHtml(dr)) }, shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), modifier = Modifier.weight(1f)) { Text("🌐 Черновик HTML", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    Button(enabled = !buildingDocx, onClick = { buildingDocx = true; scope.launch { val bytes = withContext(Dispatchers.Default) { DocxEngine.buildDocxBytes(ctx, dr) }; val mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"; val uri = DocxEngine.saveExportAndNotify(ctx, "${dr.title}_черновик.docx", mime, bytes); buildingDocx = false; if (uri != null) DocxEngine.openUri(ctx, uri, mime) } }, shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), modifier = Modifier.weight(1f)) { Text(if (buildingDocx) "⏳ Сборка…" else "📥 Собрать .docx (черновик)", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
         }
@@ -458,7 +458,7 @@ internal fun AssistantFooterCard(
                         onClick = { DocxEngine.openHtmlInBrowser(ctx, htmlWork.first, htmlWork.second) },
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.weight(1f)
                     ) { Text("🌐 Посмотреть работу", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     OutlinedButton(
                         onClick = {
@@ -495,7 +495,7 @@ internal fun AssistantFooterCard(
                 modifier = Modifier.clickable { onRetrySaf() }.padding(vertical = 2.dp)
             )
         }
-        Spacer(Modifier.fillMaxWidth())
+        Spacer(Modifier.weight(1f))
         if (msg.usage.isNotBlank()) {
             Text(
                 msg.usage,

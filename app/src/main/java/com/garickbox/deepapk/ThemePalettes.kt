@@ -35,31 +35,35 @@ internal object ThemePalettes {
         alpha = 1f
     )
 
-    private val oceanDark = darkColorScheme(
-        primary = Color(0xFF4D6BFE),
-        onPrimary = Color.White,
-        background = Color(0xFF111215),
-        onBackground = Color(0xFFE7E9EE),
-        surface = Color(0xFF181A1F),
-        onSurface = Color(0xFFE7E9EE),
-        surfaceVariant = Color(0xFF23262E),
-        onSurfaceVariant = Color(0xFF9EA6B5),
-        primaryContainer = Color(0xFF232B42),
-        onPrimaryContainer = Color(0xFFE8EEFF)
-    )
+    private val oceanDark by lazy {
+        darkColorScheme(
+            primary = Color(0xFF4D6BFE),
+            onPrimary = Color.White,
+            background = Color(0xFF111215),
+            onBackground = Color(0xFFE7E9EE),
+            surface = Color(0xFF181A1F),
+            onSurface = Color(0xFFE7E9EE),
+            surfaceVariant = Color(0xFF23262E),
+            onSurfaceVariant = Color(0xFF9EA6B5),
+            primaryContainer = Color(0xFF232B42),
+            onPrimaryContainer = Color(0xFFE8EEFF)
+        )
+    }
 
-    private val oceanLight = lightColorScheme(
-        primary = Color(0xFF4D6BFE),
-        onPrimary = Color.White,
-        background = Color(0xFFFFFFFF),
-        onBackground = Color(0xFF1A1C1E),
-        surface = Color(0xFFF5F6F8),
-        onSurface = Color(0xFF1A1C1E),
-        surfaceVariant = Color(0xFFF0F2F6),
-        onSurfaceVariant = Color(0xFF6B7280),
-        primaryContainer = Color(0xFFEFF4FF),
-        onPrimaryContainer = Color(0xFF1A1C1E)
-    )
+    private val oceanLight by lazy {
+        lightColorScheme(
+            primary = Color(0xFF4D6BFE),
+            onPrimary = Color.White,
+            background = Color(0xFFFFFFFF),
+            onBackground = Color(0xFF1A1C1E),
+            surface = Color(0xFFF5F6F8),
+            onSurface = Color(0xFF1A1C1E),
+            surfaceVariant = Color(0xFFF0F2F6),
+            onSurfaceVariant = Color(0xFF6B7280),
+            primaryContainer = Color(0xFFEFF4FF),
+            onPrimaryContainer = Color(0xFF1A1C1E)
+        )
+    }
 
     fun darkScheme(id: String): ColorScheme {
         val p = find(id)
