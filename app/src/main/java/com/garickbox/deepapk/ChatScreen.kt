@@ -1370,6 +1370,14 @@ fun ChatScreen(
                             sessions[idx] = sessions[idx].copy(thinkingOverride = !effectiveThinkingNow)
                             ChatStore.saveSessions(ctx, sessions.toList())
                         }
+                    },
+                    onSettingsChange = { newSettings ->
+                        settings = newSettings
+                        SettingsStore.save(ctx, newSettings)
+                    },
+                    onPaletteChange = { newPalette ->
+                        settings = settings.copy(palette = newPalette)
+                        SettingsStore.save(ctx, settings)
                     }
                 )
                 ChatStatusBanners(safStatus = safStatus, error = error, onClearError = { error = "" })

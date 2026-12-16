@@ -6,6 +6,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -60,18 +63,33 @@ internal fun ChatEmptyWelcome(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        DeepWhaleLogo(sizeDp = 56, cornerDp = 16)
-        Spacer(Modifier.height(14.dp))
-        Text(
-            "Привет! Я $providerLabel",
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "$modelLabel · Чем помочь сегодня?",
-            fontSize = 13.5.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        GlassSurface(
+            modifier = Modifier
+                .wrapContentSize()
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+            shape = RoundedCornerShape(20.dp),
+            elevation = 6f,
+            blur = 10f,
+            content = {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    DeepWhaleLogo(sizeDp = 56, cornerDp = 16)
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        "Привет! Я $providerLabel",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "$modelLabel · Чем помочь сегодня?",
+                        fontSize = 13.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         )
     }
 }
@@ -135,7 +153,7 @@ internal fun UserBubbleCard(
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
+                                modifier = Modifier
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
@@ -149,34 +167,42 @@ internal fun UserBubbleCard(
             }
         }
         if (shownUserText.isNotBlank()) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
+            GlassSurface(
                 modifier = Modifier
                     .widthIn(max = 310.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .combinedClickable(onClick = {}, onLongClick = onLongClick)
-            ) {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    Text(
-                        text = shownUserText,
-                        fontSize = fontSizeSp.sp,
-                        lineHeight = (fontSizeSp + 6).sp,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        fontFamily = fontFamily
-                    )
-                    if (isLongUser) {
-                        Spacer(Modifier.height(4.dp))
+                    .shadow(3.dp, RoundedCornerShape(18.dp))
+                    .combinedClickable(onClick = {}, onLongClick = onLongClick),
+                shape = RoundedCornerShape(18.dp),
+                background = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                elevation = 3f,
+                blur = 6f,
+                content = {
+                    Column(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .border(BorderStroke(1.dp, DeepSeekBlue.copy(alpha = 0.35f)), RoundedCornerShape(18.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
                         Text(
-                            text = if (userExpanded) "▲ Свернуть" else "▼ Показать весь текст (${cleanUserText.length} симв.)",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = DeepSeekBlue,
-                            modifier = Modifier.clickable { userExpanded = !userExpanded }
+                            text = shownUserText,
+                            fontSize = fontSizeSp.sp,
+                            lineHeight = (fontSizeSp + 6).sp,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            fontFamily = fontFamily
                         )
+                        if (isLongUser) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = if (userExpanded) "▲ Свернуть" else "▼ Показать весь текст (${cleanUserText.length} симв.)",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = DeepSeekBlue,
+                                modifier = Modifier.clickable { userExpanded = !userExpanded }
+                            )
+                        }
                     }
                 }
-            }
+            )
         }
         if (onRollback != null || rollbackDone || onReapply != null) {
             Spacer(Modifier.height(6.dp))
@@ -219,6 +245,8 @@ internal fun AssistantReasoningCard(
             .animateContentSize(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow))
             .clip(RoundedCornerShape(12.dp))
             .background(thoughtBg.copy(alpha = 0.88f))
+            .border(BorderStroke(1.dp, DeepSeekBlue.copy(alpha = 0.25f)))
+            .shadow(3.dp, RoundedCornerShape(12.dp))
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         Text(
@@ -268,6 +296,8 @@ internal fun ServiceTranscriptCard(
             .animateContentSize(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow))
             .clip(RoundedCornerShape(12.dp))
             .background(bg.copy(alpha = 0.88f))
+            .border(BorderStroke(1.dp, bar.copy(alpha = 0.5f)))
+            .shadow(2.dp, RoundedCornerShape(12.dp))
             .combinedClickable(onClick = onToggle, onLongClick = onLongClick)
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
@@ -280,7 +310,7 @@ internal fun ServiceTranscriptCard(
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.fillMaxWidth()) {
                 Text(
                     text = info.title,
                     fontSize = 12.5.sp,
@@ -378,7 +408,7 @@ internal fun AssistantFooterCard(
                         onClick = { DocxEngine.openHtmlInBrowser(ctx, docRep.title, DocxEngine.buildPreviewHtml(docRep)) },
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth()
                     ) { Text("🌐 Посмотреть", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     Button(
                         enabled = !buildingDocx,
@@ -394,7 +424,7 @@ internal fun AssistantFooterCard(
                         },
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth()
                     ) { Text(if (buildingDocx) "⏳ Сборка…" else "📥 Скачать .docx", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
@@ -407,8 +437,8 @@ internal fun AssistantFooterCard(
                 Text("⚠️ Документ не завершён (ответ оборвался до </doc_report>) — можно сохранить уже готовую часть как черновик.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { DocxEngine.openHtmlInBrowser(ctx, dr.title, DocxEngine.buildPreviewHtml(dr)) }, shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), modifier = Modifier.weight(1f)) { Text("🌐 Черновик HTML", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    Button(enabled = !buildingDocx, onClick = { buildingDocx = true; scope.launch { val bytes = withContext(Dispatchers.Default) { DocxEngine.buildDocxBytes(ctx, dr) }; val mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"; val uri = DocxEngine.saveExportAndNotify(ctx, "${dr.title}_черновик.docx", mime, bytes); buildingDocx = false; if (uri != null) DocxEngine.openUri(ctx, uri, mime) } }, shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), modifier = Modifier.weight(1f)) { Text(if (buildingDocx) "⏳ Сборка…" else "📥 Собрать .docx (черновик)", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    OutlinedButton(onClick = { DocxEngine.openHtmlInBrowser(ctx, dr.title, DocxEngine.buildPreviewHtml(dr)) }, shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), modifier = Modifier.fillMaxWidth()) { Text("🌐 Черновик HTML", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    Button(enabled = !buildingDocx, onClick = { buildingDocx = true; scope.launch { val bytes = withContext(Dispatchers.Default) { DocxEngine.buildDocxBytes(ctx, dr) }; val mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"; val uri = DocxEngine.saveExportAndNotify(ctx, "${dr.title}_черновик.docx", mime, bytes); buildingDocx = false; if (uri != null) DocxEngine.openUri(ctx, uri, mime) } }, shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), modifier = Modifier.fillMaxWidth()) { Text(if (buildingDocx) "⏳ Сборка…" else "📥 Собрать .docx (черновик)", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
         }
@@ -428,7 +458,7 @@ internal fun AssistantFooterCard(
                         onClick = { DocxEngine.openHtmlInBrowser(ctx, htmlWork.first, htmlWork.second) },
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth()
                     ) { Text("🌐 Посмотреть работу", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     OutlinedButton(
                         onClick = {
@@ -443,38 +473,19 @@ internal fun AssistantFooterCard(
             }
         }
     }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = modifier.padding(bottom = 6.dp)
+    GlassActionRow(
+        modifier = modifier.padding(bottom = 6.dp),
+        active = isLast && !streaming && msg.truncated,
+        onCopy = onCopy,
+        onRetry = { if (isLast && !streaming) onRetry() },
+        onContinue = { if (isLast && !streaming) onContinue() }
     ) {
-        Text(
-            "❐",
-            fontSize = 15.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.clickable { onCopy() }.padding(vertical = 2.dp)
-        )
         Text(
             "🔊",
             fontSize = 14.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.clickable { VoiceSpeaker.speak(ctx, msg.content) }.padding(vertical = 2.dp)
         )
-        if (isLast && !streaming) {
-            Text(
-                "↻",
-                fontSize = 16.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.clickable { onRetry() }.padding(vertical = 2.dp)
-            )
-            Text(
-                if (msg.truncated) "⏭ Продолжить (обрыв)" else "⏭ Продолжить",
-                fontSize = 12.sp,
-                fontWeight = if (msg.truncated) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (msg.truncated) DeepSeekBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.clickable { onContinue() }.padding(vertical = 2.dp)
-            )
-        }
         if (hasSafRetry) {
             Text(
                 "🔁 Повторить SAF",
@@ -484,7 +495,7 @@ internal fun AssistantFooterCard(
                 modifier = Modifier.clickable { onRetrySaf() }.padding(vertical = 2.dp)
             )
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.fillMaxWidth())
         if (msg.usage.isNotBlank()) {
             Text(
                 msg.usage,

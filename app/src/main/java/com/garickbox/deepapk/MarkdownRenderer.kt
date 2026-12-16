@@ -236,7 +236,7 @@ private val HTML_TAG_SKIP_REGEX = Regex(
     RegexOption.IGNORE_CASE
 )
 private val HTML_ANCHOR_REGEX = Regex(
-    "<a\\s+[^>]*href\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>([\\s\\S]*?)</a>",
+    "<a\\s+[^>]*href\\s*=\\s*[\"']([^\"']+)[\"']>([\\s\\S]*?)</a>",
     RegexOption.IGNORE_CASE
 )
 private val BARE_URL_REGEX = Regex("https?://[^\\s<>\"']+")
@@ -558,185 +558,192 @@ fun RenderMdBlock(
     val codeBorder = if (isDark) Color(0xFF2D3139) else Color(0xFFE6E8EE)
     val codeHeaderDivider = if (isDark) Color(0xFF2A2E37) else Color(0xFFEAECF0)
     val codeHeaderText = if (isDark) Color(0xFF9AA0A6) else Color(0xFF6B7280)
-            when (block) {
-                is MdBlock.Divider -> {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 4.dp),
-                        color = textColor.copy(alpha = 0.12f)
-                    )
-                }
+    when (block) {
+        is MdBlock.Divider -> {
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 4.dp),
+                color = textColor.copy(alpha = 0.12f)
+            )
+        }
 
-                is MdBlock.Heading -> {
-                    val delta = when (block.level) {
-                        1 -> 4
-                        2 -> 3
-                        3 -> 2
-                        else -> 1
+        is MdBlock.Heading -> {
+            val delta = when (block.level) {
+                1 -> 4
+                2 -> 3
+                3 -> 2
+                else -> 1
+            }
+            val size = (fontSizeSp + delta).sp
+            val styled = remember(block.text, isDark) {
+                buildCleanInlineString(block.text, linkColor, inlineCodeBg)
+            }
+            Text(
+                text = styled,
+                fontSize = size,
+                fontWeight = FontWeight.Bold,
+                color = textColor,
+                lineHeight = (size.value + 5).sp
+            )
+        }
+
+        is MdBlock.Quote -> {
+            val styled = remember(block.text, isDark) {
+                buildCleanInlineString(block.text, linkColor, inlineCodeBg)
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        drawLine(
+                            color = quoteBarColor,
+                            start = Offset(0f, 0f),
+                            end = Offset(0f, size.height),
+                            strokeWidth = 2.5.dp.toPx()
+                        )
                     }
-                    val size = (fontSizeSp + delta).sp
-                    val styled = remember(block.text, isDark) {
-                        buildCleanInlineString(block.text, linkColor, inlineCodeBg)
-                    }
+                    .padding(start = 10.dp, top = 2.dp, bottom = 2.dp)
+            ) {
+                Text(
+                    text = styled,
+                    fontSize = (fontSizeSp - 1).sp,
+                    color = textColor.copy(alpha = 0.8f),
+                    lineHeight = (fontSizeSp + 5).sp
+                )
+            }
+        }
+
+        is MdBlock.Bullet -> {
+            val styled = remember(block.text, isDark) {
+                buildCleanInlineString(block.text, linkColor, inlineCodeBg)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top
+            ) {
+                Text(
+                    text = block.marker,
+                    fontSize = fontSizeSp.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = textColor.copy(alpha = 0.8f),
+                    modifier = Modifier.padding(start = 4.dp, end = 8.dp)
+                )
+                Text(
+                    text = styled,
+                    fontSize = fontSizeSp.sp,
+                    color = textColor,
+                    lineHeight = (fontSizeSp + 7).sp,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        is MdBlock.Paragraph -> {
+            val styled = remember(block.text, isDark) {
+                buildCleanInlineString(block.text, linkColor, inlineCodeBg)
+            }
+            Text(
+                text = styled,
+                fontSize = fontSizeSp.sp,
+                color = textColor,
+                lineHeight = (fontSizeSp + 7).sp
+            )
+        }
+
+        is MdBlock.Table -> {
+            val cols = maxOf(block.headers.size, block.rows.maxOfOrNull { it.size } ?: 0).coerceAtLeast(1)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, codeBorder, RoundedCornerShape(12.dp))
+                    .background(codeBg)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Таблица", fontSize = 11.5.sp, color = codeHeaderText, modifier = Modifier.fillMaxWidth())
                     Text(
-                        text = styled,
-                        fontSize = size,
-                        fontWeight = FontWeight.Bold,
-                        color = textColor,
-                        lineHeight = (size.value + 5).sp
+                        "❐ Excel (TSV)",
+                        fontSize = 11.5.sp,
+                        color = DeepSeekBlue,
+                        modifier = Modifier
+                            .clickable {
+                                val tsv = (listOf(block.headers) + block.rows).joinToString("\n") { it.joinToString("\t") }
+                                onCopyTable(tsv, "Таблица скопирована (TSV)")
+                            }
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                    Text(
+                        "❐ MD",
+                        fontSize = 11.5.sp,
+                        color = codeHeaderText,
+                        modifier = Modifier
+                            .clickable { onCopyTable(block.rawMd, "Таблица скопирована (MD)") }
+                            .padding(start = 4.dp, top = 2.dp, bottom = 2.dp)
                     )
                 }
-
-                is MdBlock.Quote -> {
-                    val styled = remember(block.text, isDark) {
-                        buildCleanInlineString(block.text, linkColor, inlineCodeBg)
+                HorizontalDivider(color = codeHeaderDivider)
+                Column(Modifier.horizontalScroll(rememberScrollState())) {
+                    Row(Modifier.background(if (isDark) Color(0xFF23262E) else Color(0xFFECEEF3))) {
+                        for (c in 0 until cols) {
+                            Text(
+                                text = buildCleanInlineString(block.headers.getOrElse(c) { "" }, linkColor, inlineCodeBg),
+                                fontSize = (fontSizeSp - 2).coerceAtLeast(11).sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = textColor,
+                                modifier = Modifier.width(140.dp).padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
+                        }
                     }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .drawBehind {
-                                drawLine(
-                                    color = quoteBarColor,
-                                    start = Offset(0f, 0f),
-                                    end = Offset(0f, size.height),
-                                    strokeWidth = 2.5.dp.toPx()
+                    block.rows.forEachIndexed { rIdx, row ->
+                        HorizontalDivider(color = codeHeaderDivider)
+                        Row(
+                            Modifier.background(
+                                if (rIdx % 2 == 1) (if (isDark) Color(0xFF1F2229) else Color(0xFFF3F4F7))
+                                else Color.Transparent
+                            )
+                        ) {
+                            for (c in 0 until cols) {
+                                Text(
+                                    text = buildCleanInlineString(row.getOrElse(c) { "" }, linkColor, inlineCodeBg),
+                                    fontSize = (fontSizeSp - 2).coerceAtLeast(11).sp,
+                                    color = textColor,
+                                    modifier = Modifier.width(140.dp).padding(horizontal = 10.dp, vertical = 7.dp)
                                 )
                             }
-                            .padding(start = 10.dp, top = 2.dp, bottom = 2.dp)
-                    ) {
-                        Text(
-                            text = styled,
-                            fontSize = (fontSizeSp - 1).sp,
-                            color = textColor.copy(alpha = 0.8f),
-                            lineHeight = (fontSizeSp + 5).sp
-                        )
-                    }
-                }
-
-                is MdBlock.Bullet -> {
-                    val styled = remember(block.text, isDark) {
-                        buildCleanInlineString(block.text, linkColor, inlineCodeBg)
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Text(
-                            text = block.marker,
-                            fontSize = fontSizeSp.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = textColor.copy(alpha = 0.8f),
-                            modifier = Modifier.padding(start = 4.dp, end = 8.dp)
-                        )
-                        Text(
-                            text = styled,
-                            fontSize = fontSizeSp.sp,
-                            color = textColor,
-                            lineHeight = (fontSizeSp + 7).sp,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-
-                is MdBlock.Paragraph -> {
-                    val styled = remember(block.text, isDark) {
-                        buildCleanInlineString(block.text, linkColor, inlineCodeBg)
-                    }
-                    Text(
-                        text = styled,
-                        fontSize = fontSizeSp.sp,
-                        color = textColor,
-                        lineHeight = (fontSizeSp + 7).sp
-                    )
-                }
-
-                is MdBlock.Table -> {
-                    val cols = maxOf(block.headers.size, block.rows.maxOfOrNull { it.size } ?: 0).coerceAtLeast(1)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .border(1.dp, codeBorder, RoundedCornerShape(12.dp))
-                            .background(codeBg)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Таблица", fontSize = 11.5.sp, color = codeHeaderText, modifier = Modifier.weight(1f))
-                            Text(
-                                "❐ Excel (TSV)",
-                                fontSize = 11.5.sp,
-                                color = DeepSeekBlue,
-                                modifier = Modifier
-                                    .clickable {
-                                        val tsv = (listOf(block.headers) + block.rows).joinToString("\n") { it.joinToString("\t") }
-                                        onCopyTable(tsv, "Таблица скопирована (TSV)")
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                            Text(
-                                "❐ MD",
-                                fontSize = 11.5.sp,
-                                color = codeHeaderText,
-                                modifier = Modifier
-                                    .clickable { onCopyTable(block.rawMd, "Таблица скопирована (MD)") }
-                                    .padding(start = 4.dp, top = 2.dp, bottom = 2.dp)
-                            )
-                        }
-                        HorizontalDivider(color = codeHeaderDivider)
-                        Column(Modifier.horizontalScroll(rememberScrollState())) {
-                            Row(Modifier.background(if (isDark) Color(0xFF23262E) else Color(0xFFECEEF3))) {
-                                for (c in 0 until cols) {
-                                    Text(
-                                        text = buildCleanInlineString(block.headers.getOrElse(c) { "" }, linkColor, inlineCodeBg),
-                                        fontSize = (fontSizeSp - 2).coerceAtLeast(11).sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = textColor,
-                                        modifier = Modifier.width(140.dp).padding(horizontal = 10.dp, vertical = 8.dp)
-                                    )
-                                }
-                            }
-                            block.rows.forEachIndexed { rIdx, row ->
-                                HorizontalDivider(color = codeHeaderDivider)
-                                Row(
-                                    Modifier.background(
-                                        if (rIdx % 2 == 1) (if (isDark) Color(0xFF1F2229) else Color(0xFFF3F4F7))
-                                        else Color.Transparent
-                                    )
-                                ) {
-                                    for (c in 0 until cols) {
-                                        Text(
-                                            text = buildCleanInlineString(row.getOrElse(c) { "" }, linkColor, inlineCodeBg),
-                                            fontSize = (fontSizeSp - 2).coerceAtLeast(11).sp,
-                                            color = textColor,
-                                            modifier = Modifier.width(140.dp).padding(horizontal = 10.dp, vertical = 7.dp)
-                                        )
-                                    }
-                                }
-                            }
                         }
                     }
                 }
+            }
+        }
 
-                is MdBlock.Code -> {
-                    val totalLines = remember(block.code) { block.code.count { it == '\n' } + 1 }
-                    val isHuge = totalLines > 28 || block.code.length > 3500
-                    var codeExpanded by remember(block.code.hashCode(), block.code.length) { mutableStateOf(false) }
-                    val shownCode = remember(block.code, isHuge, codeExpanded) {
-                        if (!isHuge || codeExpanded) block.code
-                        else block.code.lineSequence().take(24).joinToString("\n")
-                    }
-                    val highlighted = remember(shownCode, isDark) {
-                        if (shownCode.length > 12000) AnnotatedString(shownCode) else highlightCode(shownCode, isDark)
-                    }
+        is MdBlock.Code -> {
+            val codeBlock = block as MdBlock.Code
+            val totalLines = remember(codeBlock.code) { codeBlock.code.count { it == '\n' } + 1 }
+            val isHuge = totalLines > 28 || codeBlock.code.length > 3500
+            var codeExpanded by remember(codeBlock.code.hashCode(), codeBlock.code.length) { mutableStateOf(false) }
+            val shownCode = remember(codeBlock.code, isHuge, codeExpanded) {
+                if (!isHuge || codeExpanded) codeBlock.code
+                else codeBlock.code.lineSequence().take(24).joinToString("\n")
+            }
+            val highlighted = remember(shownCode, isDark) {
+                if (shownCode.length > 12000) AnnotatedString(shownCode) else highlightCode(shownCode, isDark)
+            }
+            GlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                background = codeBg.copy(alpha = 0.9f),
+                elevation = 3f,
+                blur = 6f,
+                content = {
                     Column(
                         modifier = Modifier
-                            .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .border(1.dp, codeBorder, RoundedCornerShape(14.dp))
-                            .background(codeBg)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         Row(
                             modifier = Modifier
@@ -745,12 +752,12 @@ fun RenderMdBlock(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = block.lang.ifBlank { "code" },
+                                text = codeBlock.lang.ifBlank { "code" },
                                 fontSize = 12.sp,
                                 color = codeHeaderText,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.fillMaxWidth()
                             )
-                            val langLow = block.lang.trim().lowercase()
+                            val langLow = codeBlock.lang.trim().lowercase()
                             if (langLow in setOf("html", "htm", "svg")) {
                                 Text(
                                     text = "🌐 Открыть",
@@ -758,17 +765,17 @@ fun RenderMdBlock(
                                     color = DeepSeekBlue,
                                     fontWeight = FontWeight.Medium,
                                     modifier = Modifier
-                                        .clickable { onOpenHtml(block.code) }
+                                        .clickable { onOpenHtml(codeBlock.code) }
                                         .padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
-                            } else if (TermuxBridge.isRunnableCodeBlock(block.lang, block.code)) {
+                            } else if (TermuxBridge.isRunnableCodeBlock(codeBlock.lang, codeBlock.code)) {
                                 Text(
                                     text = "▶ Termux",
                                     fontSize = 12.sp,
                                     color = DeepSeekBlue,
                                     fontWeight = FontWeight.Medium,
                                     modifier = Modifier
-                                        .clickable { onCopyTermux(block.lang, block.code) }
+                                        .clickable { onCopyTermux(codeBlock.lang, codeBlock.code) }
                                         .padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
@@ -777,7 +784,7 @@ fun RenderMdBlock(
                                 fontSize = 12.sp,
                                 color = codeHeaderText,
                                 modifier = Modifier
-                                    .clickable { onCopyCode(block.lang, block.code) }
+                                    .clickable { onCopyCode(codeBlock.lang, codeBlock.code) }
                                     .padding(start = 6.dp, top = 2.dp, bottom = 2.dp)
                             )
                         }
@@ -808,5 +815,7 @@ fun RenderMdBlock(
                         }
                     }
                 }
+            )
+        }
     }
 }

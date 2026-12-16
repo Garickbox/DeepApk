@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
@@ -61,7 +62,7 @@ internal fun ChatDrawerSheet(
                                     color = MaterialTheme.colorScheme.onBackground
                                 ),
                                 cursorBrush = SolidColor(DeepSeekBlue),
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.fillMaxWidth(),
                                 decorationBox = { inner ->
                                     Box {
                                         if (drawerSearch.isEmpty()) {
@@ -87,51 +88,92 @@ internal fun ChatDrawerSheet(
 
                         Spacer(Modifier.height(12.dp))
 
-                        LazyColumn(Modifier.weight(1f)) {
+                        LazyColumn(Modifier.fillMaxWidth()) {
                             items(filteredSessions.size, key = { filteredSessions[it].id }) { i ->
                                 val s = filteredSessions[i]
                                 val selected = s.id == activeSessionId
-                                Row(
+                                GlassSurface(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 2.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(
-                                            if (selected) MaterialTheme.colorScheme.surface
-                                            else Color.Transparent
-                                        )
+                                        .padding(vertical = 4.dp)
                                         .clickable {
                                             onSwitchSession(s)
                                             onCloseDrawer()
+                                        },
+                                    shape = RoundedCornerShape(14.dp),
+                                    background = if (selected) DeepSeekBlue.copy(alpha = 0.18f) else GlassBackground,
+                                    elevation = 2f,
+                                    blur = 6f,
+                                    content = {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            // Аватарка-буква (первая буква названия сессии)
+                                            val firstChar = s.title.firstOrNull()?.uppercase() ?: "?"
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if (selected) DeepSeekBlue else MaterialTheme.colorScheme.surfaceVariant)
+                                                    .padding(2.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = firstChar,
+                                                    fontSize = 15.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (selected) Color.Black else MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
+                                            Spacer(Modifier.width(10.dp))
+                                            Column(modifier = Modifier.fillMaxWidth()) {
+                                                Text(
+                                                    text = s.title,
+                                                    fontSize = 14.5.sp,
+                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    color = if (selected) Color.Black else MaterialTheme.colorScheme.onBackground
+                                                )
+                                                val preview = s.messages.lastOrNull()?.content?.take(40) ?: ""
+                                                if (preview.isNotEmpty()) {
+                                                    Text(
+                                                        text = preview,
+                                                        fontSize = 11.5.sp,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        color = if (selected) Color.Black.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                            Row(
+                                                modifier = Modifier
+                                                    .padding(start = 8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                GlassChip(
+                                                    active = false,
+                                                    sizeDp = 28f,
+                                                    onClick = { onExportSession(s) }
+                                                ) {
+                                                    Text("⬇", fontSize = 13.sp)
+                                                }
+                                                GlassChip(
+                                                    active = false,
+                                                    sizeDp = 28f,
+                                                    onClick = { onDeleteSession(s.id) }
+                                                ) {
+                                                    Text("🗑", fontSize = 13.sp)
+                                                }
+                                            }
                                         }
-                                        .padding(horizontal = 10.dp, vertical = 11.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = s.title,
-                                        fontSize = 14.5.sp,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        "⬇",
-                                        fontSize = 13.sp,
-                                        color = DeepSeekBlue,
-                                        modifier = Modifier
-                                            .clickable { onExportSession(s) }
-                                            .padding(start = 8.dp, top = 2.dp, bottom = 2.dp)
-                                    )
-                                    Text(
-                                        "🗑",
-                                        fontSize = 14.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier
-                                            .clickable { onDeleteSession(s.id) }
-                                            .padding(start = 8.dp, top = 2.dp, bottom = 2.dp)
-                                    )
-                                }
+                                    }
+                                )
                             }
                         }
 
@@ -151,7 +193,7 @@ internal fun ChatDrawerSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("📚", fontSize = 16.sp, modifier = Modifier.width(34.dp))
-                            Column(Modifier.weight(1f)) {
+                            Column(Modifier.fillMaxWidth()) {
                                 Text("База OCR", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                                 Text(
                                     "офлайн-кеш распознанных страниц",
@@ -174,7 +216,7 @@ internal fun ChatDrawerSheet(
                         ) {
                             DeepWhaleLogo(sizeDp = 34)
                             Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
+                            Column(Modifier.fillMaxWidth()) {
                                 Text("DeepApk · ${BuildConfig.VERSION_NAME}", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                                 Text(
                                     if (settings.provider == "deepseek" && balanceText.isNotBlank()) "Баланс: $balanceText"

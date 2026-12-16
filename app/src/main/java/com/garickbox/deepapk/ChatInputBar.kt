@@ -77,235 +77,248 @@ internal fun ChatInputBar(
             .background(cardBg)
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
-        if (attachments.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                attachments.forEachIndexed { idx, f ->
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, if (f.name.startsWith("\uD83D\uDCBB ")) DeepSeekBlue.copy(alpha = 0.45f) else cardBorder),
+        GlassSurface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            elevation = 2f,
+            blur = 8f,
+            content = {
+                Column(
+                    modifier = Modifier
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                ) {
+                    if (attachments.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            attachments.forEachIndexed { idx, f ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, if (f.name.startsWith("\uD83D\uDCBB ")) DeepSeekBlue.copy(alpha = 0.45f) else cardBorder),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { onInspectAttachment(f) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        val chipLabel = if (f.name.startsWith("\uD83D\uDCBB ")) "${f.name} (${f.sizeLabel})" else "📄 ${f.name} (${f.sizeLabel})"
+                                        Text(
+                                            chipLabel,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.widthIn(max = 220.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            "✕",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.clickable { onRemoveAttachment(idx) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (pendingSteering.isNotBlank()) {
+                        val steeringEntries = SteeringQueue.splitEntries(pendingSteering)
+                        Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "↪ В очередь на следующий шаг (${steeringEntries.size}):",
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Text(
+                                    "✕",
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.clickable { onClearSteering() }.padding(4.dp)
+                                )
+                            }
+                            steeringEntries.forEachIndexed { idx, entry ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        SteeringQueue.previewOf(entry),
+                                        fontSize = 11.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.fillMaxWidth().clickable { onEditSteering(entry) },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        "✎",
+                                        fontSize = 12.sp,
+                                        color = DeepSeekBlue,
+                                        modifier = Modifier.clickable { onEditSteering(entry) }.padding(4.dp)
+                                    )
+                                    Text(
+                                        "✕",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.clickable { onRemoveSteeringAt(idx) }.padding(4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    ChipTextField(
+                        value = input,
+                        onValueChange = onInputChange,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onInspectAttachment(f) }
+                            .fillMaxWidth()
+                            .heightIn(min = 24.dp, max = 130.dp),
+                        placeholder = "Напишите сообщение…",
+                        textColor = MaterialTheme.colorScheme.onBackground,
+                        fontSizeSp = 15f,
+                        lineHeightSp = 21f,
+                        maxLines = 6,
+                        cursorColor = DeepSeekBlue
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val chipLabel = if (f.name.startsWith("\uD83D\uDCBB ")) "${f.name} (${f.sizeLabel})" else "📄 ${f.name} (${f.sizeLabel})"
-                            Text(
-                                chipLabel,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 220.dp)
+                            ModePill(
+                                label = "⚛ Рассуждение",
+                                active = settings.thinkingEnabled,
+                                isDark = isDark,
+                                onClick = onToggleThinking
                             )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                "✕",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.clickable { onRemoveAttachment(idx) }
+                            if (settings.provider in listOf("deepseek", "gemini")) {
+                                Spacer(Modifier.width(8.dp))
+                                ModePill(
+                                    label = "🌐 Поиск",
+                                    active = settings.webSearchEnabled,
+                                    isDark = isDark,
+                                    onClick = onToggleSearch
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            ModePill(
+                                label = "🧠 Навыки",
+                                active = false,
+                                isDark = isDark,
+                                onClick = onOpenSkills
                             )
+                            Spacer(Modifier.width(8.dp))
+                            ModePill(
+                                label = "📄 DOCX",
+                                active = false,
+                                isDark = isDark,
+                                onClick = onOpenDocx
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            ModePill(
+                                label = "🎤 Голос",
+                                active = false,
+                                isDark = isDark,
+                                onClick = onVoiceInput
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+
+                        Box {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .border(1.5.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f), CircleShape)
+                                    .clickable { onShowAttachMenuChange(true) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "+",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showAttachMenu,
+                                onDismissRequest = { onShowAttachMenuChange(false) }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("\uD83D\uDCF7  Фото / PDF (OCR)") },
+                                    onClick = { onShowAttachMenuChange(false); onPhotoOcr() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("\uD83D\uDCF8  Камера (OCR)") },
+                                    onClick = { onShowAttachMenuChange(false); onCameraOcr() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("\uD83D\uDCCE  Прикрепить файл") },
+                                    onClick = { onShowAttachMenuChange(false); onPickFile() }
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.width(10.dp))
+
+                        if (streaming) {
+                            if (input.isNotBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.secondary)
+                                        .clickable { onSteer() },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("↪", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(DeepSeekBlue)
+                                    .clickable { onStop() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("■", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            val canSend = input.isNotBlank() || attachments.isNotEmpty()
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (canSend) DeepSeekBlue
+                                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+                                    )
+                                    .clickable(enabled = canSend) { onSend() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("↑", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
             }
-        }
-
-        if (pendingSteering.isNotBlank()) {
-            val steeringEntries = SteeringQueue.splitEntries(pendingSteering)
-            Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "↪ В очередь на следующий шаг (${steeringEntries.size}):",
-                        fontSize = 11.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        "✕",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.clickable { onClearSteering() }.padding(4.dp)
-                    )
-                }
-                steeringEntries.forEachIndexed { idx, entry ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            SteeringQueue.previewOf(entry),
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f).clickable { onEditSteering(entry) },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            "✎",
-                            fontSize = 12.sp,
-                            color = DeepSeekBlue,
-                            modifier = Modifier.clickable { onEditSteering(entry) }.padding(4.dp)
-                        )
-                        Text(
-                            "✕",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.clickable { onRemoveSteeringAt(idx) }.padding(4.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        ChipTextField(
-            value = input,
-            onValueChange = onInputChange,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 24.dp, max = 130.dp),
-            placeholder = "Напишите сообщение…",
-            textColor = MaterialTheme.colorScheme.onBackground,
-            fontSizeSp = 15f,
-            lineHeightSp = 21f,
-            maxLines = 6,
-            cursorColor = DeepSeekBlue
         )
-
-        Spacer(Modifier.height(12.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ModePill(
-                    label = "⚛ Рассуждение",
-                    active = settings.thinkingEnabled,
-                    isDark = isDark,
-                    onClick = onToggleThinking
-                )
-                if (settings.provider in listOf("deepseek", "gemini")) {
-                    Spacer(Modifier.width(8.dp))
-                    ModePill(
-                        label = "🌐 Поиск",
-                        active = settings.webSearchEnabled,
-                        isDark = isDark,
-                        onClick = onToggleSearch
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                ModePill(
-                    label = "🧠 Навыки",
-                    active = false,
-                    isDark = isDark,
-                    onClick = onOpenSkills
-                )
-                Spacer(Modifier.width(8.dp))
-                ModePill(
-                    label = "📄 DOCX",
-                    active = false,
-                    isDark = isDark,
-                    onClick = onOpenDocx
-                )
-                Spacer(Modifier.width(8.dp))
-                ModePill(
-                    label = "🎤 Голос",
-                    active = false,
-                    isDark = isDark,
-                    onClick = onVoiceInput
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-
-            Box {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .border(1.5.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f), CircleShape)
-                        .clickable { onShowAttachMenuChange(true) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "+",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                }
-                DropdownMenu(
-                    expanded = showAttachMenu,
-                    onDismissRequest = { onShowAttachMenuChange(false) }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("\uD83D\uDCF7  Фото / PDF (OCR)") },
-                        onClick = { onShowAttachMenuChange(false); onPhotoOcr() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("\uD83D\uDCF8  Камера (OCR)") },
-                        onClick = { onShowAttachMenuChange(false); onCameraOcr() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("\uD83D\uDCCE  Прикрепить файл") },
-                        onClick = { onShowAttachMenuChange(false); onPickFile() }
-                    )
-                }
-            }
-
-            Spacer(Modifier.width(10.dp))
-
-            if (streaming) {
-                if (input.isNotBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.secondary)
-                            .clickable { onSteer() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("↪", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.width(6.dp))
-                }
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(DeepSeekBlue)
-                        .clickable { onStop() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("■", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-            } else {
-                val canSend = input.isNotBlank() || attachments.isNotEmpty()
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (canSend) DeepSeekBlue
-                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
-                        )
-                        .clickable(enabled = canSend) { onSend() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("↑", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
     }
 }
