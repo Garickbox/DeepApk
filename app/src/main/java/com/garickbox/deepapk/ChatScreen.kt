@@ -1387,6 +1387,14 @@ fun ChatScreen(
                             buildChatFeed(messages, safeStart, safeEnd, streaming)
                         }
 
+                        // Стиль ленты чата: компактный (А) — шрифт поменьше, терминал (С) — моноширина.
+                        val isTerminal = settings.chatStyle == "terminal"
+                        val chatFontFamily = if (isTerminal) FontFamily.Monospace else FontFamily.Default
+                        val chatFontSize = when {
+                            settings.chatStyle == "compact" -> (settings.fontSizeSp - 2).coerceAtLeast(10)
+                            else -> settings.fontSizeSp
+                        }
+
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
@@ -1425,7 +1433,8 @@ fun ChatScreen(
                                         val backupMarker = StreamWriteCards.extractBackupId(item.msg.content)
                                         UserBubbleCard(
                                             msg = item.msg,
-                                            fontSizeSp = settings.fontSizeSp,
+                                            fontSizeSp = chatFontSize,
+                                            fontFamily = chatFontFamily,
                                             onInspectAttachment = { fName, fBody ->
                                                 selectTextMsg = Message(role = "user", content = "$fName\n\n$fBody")
                                             },
@@ -1468,7 +1477,8 @@ fun ChatScreen(
                                                 block = item.block,
                                                 textColor = MaterialTheme.colorScheme.onBackground,
                                                 isDark = isDark,
-                                                fontSizeSp = settings.fontSizeSp,
+                                                fontSizeSp = chatFontSize,
+                                                fontFamily = chatFontFamily,
                                                 onCopyCode = { _, code -> copyPlain(ctx, code, "Код скопирован") },
                                                 onCopyTermux = { lang, code ->
                                                     openTermuxRunner(lang, code, autoStart = true)

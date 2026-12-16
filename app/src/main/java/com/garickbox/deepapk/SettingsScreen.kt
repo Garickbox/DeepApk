@@ -53,6 +53,7 @@ fun SettingsScreen(
     var showThemeDialog by remember { mutableStateOf(false) }
     var showPaletteDialog by remember { mutableStateOf(false) }
     var showFontDialog by remember { mutableStateOf(false) }
+    var showChatStyleDialog by remember { mutableStateOf(false) }
     var showParamsDialog by remember { mutableStateOf(false) }
     var showTermuxTest by remember { mutableStateOf(false) }
     var testBusy by remember { mutableStateOf(false) }
@@ -314,6 +315,13 @@ fun SettingsScreen(
                     title = "Размер шрифта",
                     value = fontLabel,
                     onClick = { showFontDialog = true }
+                )
+                HorizontalDivider(color = dividerCol)
+                SettingsRow(
+                    icon = "💬",
+                    title = "Стиль чата",
+                    value = draft.chatStyleLabel(),
+                    onClick = { showChatStyleDialog = true }
                 )
                 HorizontalDivider(color = dividerCol)
                 SettingsRow(
@@ -811,6 +819,18 @@ fun SettingsScreen(
                 }
             },
             onDismiss = { showFontDialog = false }
+        )
+    }
+    if (showChatStyleDialog) {
+        ChoiceDialog(
+            title = "Стиль чата",
+            items = AppSettings.ALL_CHAT_STYLES,
+            selected = draft.chatStyle,
+            onSelect = { pid ->
+                saveNow(draft.withChatStyle(pid))
+                showChatStyleDialog = false
+            },
+            onDismiss = { showChatStyleDialog = false }
         )
     }
 }

@@ -21,6 +21,8 @@ data class AppSettings(
     val themeMode: String = "system",
     val fontSizeSp: Int = 15,
     val palette: String = "ocean",
+    /** Стиль ленты чата: "compact" — компактный (вариант А, текс поменьше), "terminal" — терминал (вариант С, моноширина). */
+    val chatStyle: String = "compact",
     val writeConfirm: Boolean = false,
     val githubRepo: String = "Garickbox/DeepApk",
     val githubToken: String = ""
@@ -29,6 +31,7 @@ data class AppSettings(
         const val DEFAULT_SYSTEM_PROMPT =
             "Ты — полезный ассистент. Отвечай развёрнуто, с примерами кода где уместно."
         val ALL_PROVIDERS = listOf("custom", "deepseek", "gemini", "kilo")
+        val ALL_CHAT_STYLES = listOf("compact" to "Компактный", "terminal" to "Терминал")
     }
     fun hasKey(p: String = provider) = when (p) {
         "gemini" -> geminiApiKey.isNotBlank()
@@ -63,6 +66,8 @@ data class AppSettings(
     fun providerLabel(p: String = provider) = ModelCatalog.findProvider(p).title
     fun providerKeyUrl(p: String = provider) = ModelCatalog.findProvider(p).keyUrl
     fun providerShort(p: String = provider) = when (p) { "gemini" -> "✦ Gem"; "custom" -> "🔗 Proxy"; "kilo" -> "⚡K"; else -> "DS" }
+    fun chatStyleLabel(s: String = chatStyle) = ALL_CHAT_STYLES.firstOrNull { it.first == s }?.second ?: "Компактный"
+    fun withChatStyle(s: String) = copy(chatStyle = if (s in ALL_CHAT_STYLES.map { it.first }) s else "compact")
 }
 
 object SettingsStore {
@@ -95,6 +100,7 @@ object SettingsStore {
             themeMode = p.getString("theme_mode", "system") ?: "system",
             fontSizeSp = p.getInt("font_size_sp", 15).coerceIn(12, 21),
             palette = (p.getString("palette", "ocean") ?: "ocean").ifBlank { "ocean" },
+            chatStyle = (p.getString("chat_style", "compact") ?: "compact").let { if (it in AppSettings.ALL_CHAT_STYLES.map { it.first }) it else "compact" },
             writeConfirm = p.getBoolean("write_confirm", false),
             githubRepo = (p.getString("github_repo", "Garickbox/DeepApk") ?: "Garickbox/DeepApk").ifBlank { "Garickbox/DeepApk" },
             githubToken = p.getString("github_token", "") ?: ""
@@ -122,6 +128,7 @@ object SettingsStore {
             .putString("theme_mode", s.themeMode)
             .putInt("font_size_sp", s.fontSizeSp)
             .putString("palette", s.palette)
+            .putString("chat_style", s.chatStyle)
             .putBoolean("write_confirm", s.writeConfirm)
             .putString("github_repo", s.githubRepo.trim())
             .putString("github_token", s.githubToken.trim())

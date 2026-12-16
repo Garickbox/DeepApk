@@ -81,6 +81,7 @@ internal fun ChatEmptyWelcome(
 internal fun UserBubbleCard(
     msg: Message,
     fontSizeSp: Int,
+    fontFamily: FontFamily = FontFamily.Default,
     onInspectAttachment: (String, String) -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -161,7 +162,8 @@ internal fun UserBubbleCard(
                         text = shownUserText,
                         fontSize = fontSizeSp.sp,
                         lineHeight = (fontSizeSp + 6).sp,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontFamily = fontFamily
                     )
                     if (isLongUser) {
                         Spacer(Modifier.height(4.dp))

@@ -525,6 +525,7 @@ fun MarkdownMessageContent(
     textColor: Color,
     isDark: Boolean,
     fontSizeSp: Int = 15,
+    fontFamily: FontFamily = FontFamily.Default,
     onCopyCode: (lang: String, code: String) -> Unit,
     onCopyTermux: (lang: String, code: String) -> Unit,
     onCopyTable: (text: String, toast: String) -> Unit = { _, _ -> },
@@ -533,7 +534,7 @@ fun MarkdownMessageContent(
     val blocks = remember(content) { parseMarkdownBlocksCached(content) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         blocks.forEach { block ->
-            RenderMdBlock(block, textColor, isDark, fontSizeSp, onCopyCode, onCopyTermux, onCopyTable, onOpenHtml)
+            RenderMdBlock(block, textColor, isDark, fontSizeSp, fontFamily, onCopyCode, onCopyTermux, onCopyTable, onOpenHtml)
         }
     }
 }
@@ -544,6 +545,7 @@ fun RenderMdBlock(
     textColor: Color,
     isDark: Boolean,
     fontSizeSp: Int = 15,
+    fontFamily: FontFamily = FontFamily.Default,
     onCopyCode: (lang: String, code: String) -> Unit,
     onCopyTermux: (lang: String, code: String) -> Unit,
     onCopyTable: (text: String, toast: String) -> Unit = { _, _ -> },
