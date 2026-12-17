@@ -1,5 +1,6 @@
 package com.garickbox.deepapk
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,6 +9,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import android.util.LruCache
 import androidx.compose.runtime.Composable
@@ -554,7 +557,7 @@ fun RenderMdBlock(
     val accentColor = MaterialTheme.colorScheme.primary
     val linkColor = accentColor
     val inlineCodeBg = if (isDark) Color(0xFF282C34) else Color(0xFFECEFF4)
-    val quoteBarColor = if (isDark) Color(0xFF3E4554) else Color(0xFFD0D5DD)
+    val quoteBarColor = accentColor.copy(alpha = 0.55f)
     val codeBg = if (isDark) Color(0xFF1A1C22) else Color(0xFFF7F8FA)
     val codeBorder = if (isDark) Color(0xFF2D3139) else Color(0xFFE6E8EE)
     val codeHeaderDivider = if (isDark) Color(0xFF2A2E37) else Color(0xFFEAECF0)
@@ -692,7 +695,7 @@ fun RenderMdBlock(
                 }
                 HorizontalDivider(color = codeHeaderDivider)
                 Column(Modifier.horizontalScroll(rememberScrollState())) {
-                    Row(Modifier.background(if (isDark) Color(0xFF23262E) else Color(0xFFECEEF3))) {
+                    Row(Modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
                         for (c in 0 until cols) {
                             Text(
                                 text = buildCleanInlineString(block.headers.getOrElse(c) { "" }, linkColor, inlineCodeBg),
@@ -707,7 +710,7 @@ fun RenderMdBlock(
                         HorizontalDivider(color = codeHeaderDivider)
                         Row(
                             Modifier.background(
-                                if (rIdx % 2 == 1) (if (isDark) Color(0xFF1F2229) else Color(0xFFF3F4F7))
+                                if (rIdx % 2 == 1) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                                 else Color.Transparent
                             )
                         ) {

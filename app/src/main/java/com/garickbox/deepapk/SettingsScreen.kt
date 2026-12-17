@@ -506,7 +506,7 @@ fun SettingsScreen(
             if (statusMsg.isNotBlank()) {
                 Text(
                     statusMsg,
-                    color = DeepSeekBlue,
+                    color = MaterialTheme.colorScheme.primary,
                     fontSize = 12.5.sp,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)
                 )

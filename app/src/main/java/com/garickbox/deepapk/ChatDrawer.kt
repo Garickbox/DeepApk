@@ -174,6 +174,14 @@ internal fun ChatDrawerSheet(
                     }
                 }
             }
+            if (filteredSessions.isEmpty()) {
+                Text(
+                    text = if (drawerSearch.isNotBlank()) "По запросу ничего не найдено" else "История чатов пуста",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)
+                )
+            }
 
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 8.dp),
