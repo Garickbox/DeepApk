@@ -38,6 +38,13 @@ data class ParsedDocReport(
     val svgCount: Int
 )
 
+data class Artifact(
+    val title: String,
+    val html: String,
+    val rawSource: String,
+    val isComplete: Boolean
+)
+
 private val DOC_REPORT_FULL = Regex("<doc_report\\b([^>]*)>([\\s\\S]*?)</doc_report>", RegexOption.IGNORE_CASE)
 private val DOC_REPORT_OPEN = Regex("<doc_report\\b([^>]*)>([\\s\\S]*)$", RegexOption.IGNORE_CASE)
 private val HTML_FENCE_DOC = Regex("```html\\s*([\\s\\S]*?<div\\s+id=[\"']doc[\"'][\\s\\S]*?)```", RegexOption.IGNORE_CASE)
@@ -84,6 +91,35 @@ fun extractDocReport(content: String): ParsedDocReport? {
         )
     }
     return null
+}
+
+private val ARTIFACT_FENCE = Regex("```(?:html|htm)\\s*([\\s\\S]*?)```", RegexOption.IGNORE_CASE)
+
+fun extractArtifacts(content: String): List<Artifact> {
+    val artifacts = mutableListOf<Artifact>()
+    var lastEnd = 0
+    while (true) {
+        val m = ARTIFACT_FENCE.find(content, lastEnd)
+        if (m == null) break
+        val fence = m.groupValues[1].trim()
+        if (fence.isNotBlank()) {
+            val fullHtml = if (fence.contains("<html", true) || fence.contains("<!doctype", true)) {
+                fence
+            } else {
+                "<!DOCTYPE html><html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><body style=\"margin:14px;background:#fff;\">$fence</body></html>"
+            }
+            val title = Regex("<title>([\\s\\S]*?)</title>", RegexOption.IGNORE_CASE).find(fullHtml)?.groupValues?.get(1)?.trim()
+                .orEmpty().ifBlank { "Артефакт" }
+            artifacts.add(Artifact(
+                title = title,
+                html = fullHtml,
+                rawSource = fence,
+                isComplete = true
+            ))
+        }
+        lastEnd = m.range.last + 1
+    }
+    return artifacts
 }
 
 fun stripDocReportForMarkdown(content: String): String {
@@ -653,6 +689,57 @@ $imgRels</Relationships>"""
             ctx.startActivity(Intent.createChooser(i, "Открыть в браузере"))
         } catch (e: Exception) {
             Toast.makeText(ctx, "Нет браузера для открытия HTML: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun openArtifactPreview(ctx: Context, artifact: Artifact) {
+        val f = saveHtmlSilently(ctx, artifact.title, artifact.html) ?: return
+        try {
+            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", f)
+            val i = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "text/html")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            ctx.startActivity(Intent.createChooser(i, "Открыть превью: ${artifact.title}"))
+        } catch (e: Exception) {
+            Toast.makeText(ctx, "Нет приложения для открытия: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun saveArtifactAndNotify(ctx: Context, artifact: Artifact): Uri? {
+        return try {
+            val safeName = "${artifact.title.replace(Regex("[^\\wа-яА-ЯёЁ._-]"), "_")}.html"
+            val bytes = artifact.html.toByteArray(Charsets.UTF_8)
+            val mime = "text/html"
+            val cv = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                put(MediaStore.Downloads.MIME_TYPE, mime)
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            }
+            val openUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)?.also { uri ->
+                    ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                }
+            } else {
+                val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                if (!dir.exists()) dir.mkdirs()
+                File(dir, safeName).writeBytes(bytes)
+                FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", File(dir, safeName))
+            }
+            val expDir = File(ctx.cacheDir, "exports").apply { mkdirs() }
+            val cacheFile = File(expDir, safeName).apply { writeBytes(bytes) }
+            val shareUri = openUri ?: FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", cacheFile)
+
+            withContext(Dispatchers.Main) {
+                Toast.makeText(ctx, "Сохранено в Загрузки: $safeName", Toast.LENGTH_LONG).show()
+                postDocNotification(ctx, safeName, shareUri, mime)
+            }
+            shareUri
+        } catch (e: Exception) {
+            withContext(Dispatchers.Main) {
+                Toast.makeText(ctx, "Ошибка сохранения: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+            null
         }
     }
 
