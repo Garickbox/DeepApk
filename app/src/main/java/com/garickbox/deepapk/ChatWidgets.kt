@@ -54,77 +54,74 @@ internal fun ModePill(
     isDark: Boolean,
     onClick: () -> Unit
 ) {
-    val bg = when {
-        active && isDark -> Color(0xFF1F2A48)
-        active -> Color(0xFFE8F0FE)
-        isDark -> Color(0xFF23262E)
-        else -> Color(0xFFFFFFFF)
-    }
-    val border = if (active) DeepSeekBlue.copy(alpha = 0.6f)
-    else (if (isDark) Color(0xFF353944) else Color(0xFFE0E3EA))
-    val textCol = if (active) (if (isDark) Color(0xFF8AA4FF) else DeepSeekBlue)
-    else MaterialTheme.colorScheme.onBackground
+    val primary = MaterialTheme.colorScheme.primary
+    val bg = if (active) MaterialTheme.colorScheme.primaryContainer
+    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.7f)
+    val border = if (active) primary.copy(alpha = 0.55f)
+    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    val textCol = if (active) primary else MaterialTheme.colorScheme.onSurfaceVariant
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         color = bg,
-        border = BorderStroke(1.dp, border),
+        border = BorderStroke(0.75.dp, border),
         modifier = Modifier
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
     ) {
         Text(
             text = label,
-            fontSize = 12.5.sp,
-            fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
+            fontSize = 12.sp,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
             color = textCol,
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
         )
     }
 }
 
 @Composable
 internal fun DeepWhaleLogo(sizeDp: Int, cornerDp: Int = sizeDp / 2) {
+    val accent = MaterialTheme.colorScheme.primary
     Box(
         modifier = Modifier
             .size(sizeDp.dp)
             .clip(RoundedCornerShape(cornerDp.dp))
-            .background(DeepSeekBlue),
+            .background(accent),
         contentAlignment = Alignment.Center
     ) {
-            Canvas(Modifier.size((sizeDp * 0.72f).dp)) {
-                val w = size.width
-                val h = size.height
-                val whale = Path().apply {
-                    moveTo(w * 0.08f, h * 0.54f)
-                    cubicTo(w * 0.08f, h * 0.28f, w * 0.28f, h * 0.16f, w * 0.50f, h * 0.19f)
-                    cubicTo(w * 0.66f, h * 0.21f, w * 0.75f, h * 0.34f, w * 0.79f, h * 0.46f)
-                    lineTo(w * 0.96f, h * 0.30f)
-                    lineTo(w * 0.91f, h * 0.52f)
-                    lineTo(w * 0.96f, h * 0.72f)
-                    lineTo(w * 0.77f, h * 0.62f)
-                    cubicTo(w * 0.70f, h * 0.78f, w * 0.56f, h * 0.84f, w * 0.38f, h * 0.84f)
-                    cubicTo(w * 0.18f, h * 0.84f, w * 0.08f, h * 0.72f, w * 0.08f, h * 0.54f)
-                    close()
-                }
-                drawPath(whale, Color.White)
-                val prompt = Path().apply {
-                    moveTo(w * 0.31f, h * 0.40f)
-                    lineTo(w * 0.44f, h * 0.52f)
-                    lineTo(w * 0.31f, h * 0.64f)
-                }
-                drawPath(
-                    prompt,
-                    DeepSeekBlue,
-                    style = Stroke(width = w * 0.075f, cap = StrokeCap.Round)
-                )
-                drawLine(
-                    color = DeepSeekBlue,
-                    start = Offset(w * 0.49f, h * 0.64f),
-                    end = Offset(w * 0.63f, h * 0.64f),
-                    strokeWidth = w * 0.075f,
-                    cap = StrokeCap.Round
-                )
+        Canvas(Modifier.size((sizeDp * 0.72f).dp)) {
+            val w = size.width
+            val h = size.height
+            val whale = Path().apply {
+                moveTo(w * 0.08f, h * 0.54f)
+                cubicTo(w * 0.08f, h * 0.28f, w * 0.28f, h * 0.16f, w * 0.50f, h * 0.19f)
+                cubicTo(w * 0.66f, h * 0.21f, w * 0.75f, h * 0.34f, w * 0.79f, h * 0.46f)
+                lineTo(w * 0.96f, h * 0.30f)
+                lineTo(w * 0.91f, h * 0.52f)
+                lineTo(w * 0.96f, h * 0.72f)
+                lineTo(w * 0.77f, h * 0.62f)
+                cubicTo(w * 0.70f, h * 0.78f, w * 0.56f, h * 0.84f, w * 0.38f, h * 0.84f)
+                cubicTo(w * 0.18f, h * 0.84f, w * 0.08f, h * 0.72f, w * 0.08f, h * 0.54f)
+                close()
             }
+            drawPath(whale, Color.White)
+            val prompt = Path().apply {
+                moveTo(w * 0.31f, h * 0.40f)
+                lineTo(w * 0.44f, h * 0.52f)
+                lineTo(w * 0.31f, h * 0.64f)
+            }
+            drawPath(
+                prompt,
+                accent,
+                style = Stroke(width = w * 0.075f, cap = StrokeCap.Round)
+            )
+            drawLine(
+                color = accent,
+                start = Offset(w * 0.49f, h * 0.64f),
+                end = Offset(w * 0.63f, h * 0.64f),
+                strokeWidth = w * 0.075f,
+                cap = StrokeCap.Round
+            )
+        }
     }
 }

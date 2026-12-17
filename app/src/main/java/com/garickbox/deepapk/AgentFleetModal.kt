@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -80,12 +81,14 @@ internal fun AgentFleetModal(
     var expandedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val now = System.currentTimeMillis()
     val active = AgentFleet.activeCount(workers)
-    val cardBg = if (isDark) Color(0xFF262A33) else Color(0xFFF2F4F7)
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val cardBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.7f)
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(20.dp),
-            color = if (isDark) Color(0xFF1F2229) else Color.White,
+            color = MaterialTheme.colorScheme.surface,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(16.dp)) {
@@ -99,7 +102,7 @@ internal fun AgentFleetModal(
                     Text(
                         if (active > 0) "активно: $active" else "простаивает",
                         fontSize = 11.5.sp,
-                        color = if (active > 0) DeepSeekBlue else Color(0xFF8A8F98)
+                        color = if (active > 0) primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Spacer(Modifier.height(10.dp))
@@ -109,7 +112,7 @@ internal fun AgentFleetModal(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(if (selected) DeepSeekBlue else cardBg)
+                                .background(if (selected) primary else cardBg)
                                 .clickable { tab = t }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
@@ -121,7 +124,7 @@ internal fun AgentFleetModal(
                                 },
                                 fontSize = 12.5.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (selected) Color.White else Color(0xFF8A8F98)
+                                color = if (selected) onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -146,11 +149,11 @@ internal fun AgentFleetModal(
                                             Box(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(999.dp))
-                                                    .background(if (selected) DeepSeekBlue else Color(0xFF3A3F4A))
+                                                    .background(if (selected) primary else MaterialTheme.colorScheme.surface)
                                                     .clickable { manualRole = r }
                                                     .padding(horizontal = 12.dp, vertical = 6.dp)
                                             ) {
-                                                Text(r, fontSize = 12.sp, color = if (selected) Color.White else Color(0xFFD6DAE0))
+                                                Text(r, fontSize = 12.sp, color = if (selected) onPrimary else MaterialTheme.colorScheme.onSurface)
                                             }
                                         }
                                     }
@@ -158,11 +161,11 @@ internal fun AgentFleetModal(
                                     BasicTextField(
                                         value = manualTask,
                                         onValueChange = { manualTask = it },
-                                        textStyle = TextStyle(fontSize = 13.sp, color = if (isDark) Color(0xFFE6E9EF) else Color(0xFF1A1D23)),
+                                        textStyle = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onBackground),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(if (isDark) Color(0xFF1B1E24) else Color.White)
+                                            .background(MaterialTheme.colorScheme.background)
                                             .padding(10.dp),
                                         decorationBox = { inner ->
                                             Box {

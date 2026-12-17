@@ -551,7 +551,8 @@ fun RenderMdBlock(
     onCopyTable: (text: String, toast: String) -> Unit = { _, _ -> },
     onOpenHtml: (code: String) -> Unit = {}
 ) {
-    val linkColor = if (isDark) Color(0xFF7FA2FF) else DeepSeekBlue
+    val accentColor = MaterialTheme.colorScheme.primary
+    val linkColor = accentColor
     val inlineCodeBg = if (isDark) Color(0xFF282C34) else Color(0xFFECEFF4)
     val quoteBarColor = if (isDark) Color(0xFF3E4554) else Color(0xFFD0D5DD)
     val codeBg = if (isDark) Color(0xFF1A1C22) else Color(0xFFF7F8FA)
@@ -672,7 +673,7 @@ fun RenderMdBlock(
                     Text(
                         "❐ Excel (TSV)",
                         fontSize = 11.5.sp,
-                        color = DeepSeekBlue,
+                        color = accentColor,
                         modifier = Modifier
                             .clickable {
                                 val tsv = (listOf(block.headers) + block.rows).joinToString("\n") { it.joinToString("\t") }
@@ -736,85 +737,83 @@ fun RenderMdBlock(
             val highlighted = remember(shownCode, isDark) {
                 if (shownCode.length > 12000) AnnotatedString(shownCode) else highlightCode(shownCode, isDark)
             }
-            GlassSurface(
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                background = codeBg.copy(alpha = 0.92f),
-                elevation = 3f,
-                blur = 6f,
-                content = {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = codeBlock.lang.ifBlank { "code" },
-                                fontSize = 12.sp,
-                                color = codeHeaderText,
-                                modifier = Modifier.weight(1f)
-                            )
-                            val langLow = codeBlock.lang.trim().lowercase()
-                            if (langLow in setOf("html", "htm", "svg")) {
-                                Text(
-                                    text = "🌐 Открыть",
-                                    fontSize = 12.sp,
-                                    color = DeepSeekBlue,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier
-                                        .clickable { onOpenHtml(codeBlock.code) }
-                                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            } else if (TermuxBridge.isRunnableCodeBlock(codeBlock.lang, codeBlock.code)) {
-                                Text(
-                                    text = "▶ Termux",
-                                    fontSize = 12.sp,
-                                    color = DeepSeekBlue,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier
-                                        .clickable { onCopyTermux(codeBlock.lang, codeBlock.code) }
-                                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            }
-                            Text(
-                                text = "❐ Копировать",
-                                fontSize = 12.sp,
-                                color = codeHeaderText,
-                                modifier = Modifier
-                                    .clickable { onCopyCode(codeBlock.lang, codeBlock.code) }
-                                    .padding(start = 6.dp, top = 2.dp, bottom = 2.dp)
-                            )
-                        }
-                        HorizontalDivider(color = codeHeaderDivider, thickness = 1.dp)
+                shape = RoundedCornerShape(12.dp),
+                color = codeBg,
+                border = BorderStroke(1.dp, codeBorder)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = highlighted,
-                            fontSize = (fontSizeSp - 2.5f).coerceAtLeast(11f).sp,
-                            lineHeight = (fontSizeSp + 3.5f).sp,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(12.dp)
+                            text = codeBlock.lang.ifBlank { "code" },
+                            fontSize = 12.sp,
+                            color = codeHeaderText,
+                            modifier = Modifier.weight(1f)
                         )
-                        if (isHuge) {
-                            HorizontalDivider(color = codeHeaderDivider)
+                        val langLow = codeBlock.lang.trim().lowercase()
+                        if (langLow in setOf("html", "htm", "svg")) {
                             Text(
-                                text = if (codeExpanded) "▲ Свернуть ($totalLines стр.)"
-                                else "▼ Показать весь код (ещё ${(totalLines - 24).coerceAtLeast(1)} стр.)",
+                                text = "🌐 Открыть",
                                 fontSize = 12.sp,
+                                color = accentColor,
                                 fontWeight = FontWeight.Medium,
-                                color = DeepSeekBlue,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { codeExpanded = !codeExpanded }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    .clickable { onOpenHtml(codeBlock.code) }
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        } else if (TermuxBridge.isRunnableCodeBlock(codeBlock.lang, codeBlock.code)) {
+                            Text(
+                                text = "▶ Termux",
+                                fontSize = 12.sp,
+                                color = accentColor,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier
+                                    .clickable { onCopyTermux(codeBlock.lang, codeBlock.code) }
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
+                        Text(
+                            text = "❐ Копировать",
+                            fontSize = 12.sp,
+                            color = codeHeaderText,
+                            modifier = Modifier
+                                .clickable { onCopyCode(codeBlock.lang, codeBlock.code) }
+                                .padding(start = 6.dp, top = 2.dp, bottom = 2.dp)
+                        )
+                    }
+                    HorizontalDivider(color = codeHeaderDivider, thickness = 1.dp)
+                    Text(
+                        text = highlighted,
+                        fontSize = (fontSizeSp - 2.5f).coerceAtLeast(11f).sp,
+                        lineHeight = (fontSizeSp + 3.5f).sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(12.dp)
+                    )
+                    if (isHuge) {
+                        HorizontalDivider(color = codeHeaderDivider)
+                        Text(
+                            text = if (codeExpanded) "▲ Свернуть ($totalLines стр.)"
+                            else "▼ Показать весь код (ещё ${(totalLines - 24).coerceAtLeast(1)} стр.)",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = accentColor,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { codeExpanded = !codeExpanded }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
                     }
                 }
-            )
+            }
         }
     }
 }

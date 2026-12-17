@@ -1262,7 +1262,7 @@ fun ChatScreen(
     if (!settings.hasKey()) {
         val pm = ModelCatalog.findProvider(settings.provider)
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(DeepSeekBlue), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
                 Text(settings.providerShort().take(2).trim(), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(14.dp))
@@ -1377,8 +1377,9 @@ fun ChatScreen(
                         SettingsStore.save(ctx, newSettings)
                     },
                     onPaletteChange = { newPalette ->
-                        settings = settings.copy(palette = newPalette)
-                        SettingsStore.save(ctx, settings)
+                        val updated = settings.copy(palette = newPalette)
+                        settings = updated
+                        SettingsStore.save(ctx, updated)
                         onPaletteChange(newPalette)
                     }
                 )
@@ -1430,7 +1431,7 @@ fun ChatScreen(
                                         Text(
                                             "▲ Показать предыдущие (скрыто $safeStart)",
                                             fontSize = 12.5.sp,
-                                            color = DeepSeekBlue,
+                                            color = MaterialTheme.colorScheme.primary,
                                             fontWeight = FontWeight.Medium
                                         )
                                     }
@@ -1471,7 +1472,7 @@ fun ChatScreen(
                                     }
                                     is ChatFeedItem.AssistantPending -> {
                                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.animateItem().padding(vertical = 4.dp)) {
-    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = DeepSeekBlue)
+    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
     Spacer(Modifier.width(8.dp))
     Text(if (safStatus.isNotBlank()) "📂 $safStatus" else if (item.msg.reasoning.isNotBlank()) "Думаю…" else "Отвечаю…", fontSize = 13.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
@@ -1541,7 +1542,7 @@ fun ChatScreen(
                                         Text(
                                             "▼ Показать новее (ещё ${messages.size - safeEnd})",
                                             fontSize = 12.5.sp,
-                                            color = DeepSeekBlue,
+                                            color = MaterialTheme.colorScheme.primary,
                                             fontWeight = FontWeight.Medium
                                         )
                                     }
@@ -1558,11 +1559,11 @@ fun ChatScreen(
                         if (userAnchors.isNotEmpty()) {
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                shadowElevation = 3.dp,
-                                color = MaterialTheme.colorScheme.background.copy(alpha = 0.92f),
+                                shadowElevation = 1.dp,
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                                 border = BorderStroke(
-                                    1.dp,
-                                    if (isDark) Color(0xFF2D3139) else Color(0xFFE5E7EB)
+                                    0.75.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                                 ),
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
@@ -1583,11 +1584,11 @@ fun ChatScreen(
                     if (showScrollBottom) {
                         Surface(
                             shape = CircleShape,
-                            shadowElevation = 4.dp,
-                            color = MaterialTheme.colorScheme.background,
+                            shadowElevation = 2.dp,
+                            color = MaterialTheme.colorScheme.surface,
                             border = BorderStroke(
-                                1.dp,
-                                if (isDark) Color(0xFF2D3139) else Color(0xFFE5E7EB)
+                                0.75.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                             ),
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
@@ -1627,11 +1628,12 @@ fun ChatScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(if (isDark) Color(0xFF1F2229) else Color(0xFFF2F4F7))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.7f))
+                                .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                                 .clickable { taskPlanExpanded = !taskPlanExpanded }
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(

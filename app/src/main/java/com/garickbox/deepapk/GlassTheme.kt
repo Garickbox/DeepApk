@@ -1,5 +1,6 @@
 package com.garickbox.deepapk
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,12 +14,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -28,7 +29,7 @@ private fun ColorScheme.isDark(): Boolean {
     return c.red * 0.299f + c.green * 0.587f + c.blue * 0.114f < 0.5f
 }
 
-/** Акцент в стиле DeepSeek (#4D6BFE) — используется во всём приложении. */
+/** Акцент в стиле DeepSeek (#4D6BFE) — базовая константа для JVM-тестов. */
 val GlassAccent = Color(0xFF4D6BFE)
 
 /** Чистые JVM-константы для тестирования без Compose (ARGB Int). */
@@ -52,33 +53,32 @@ internal fun glassChipOutlineInt(isActive: Boolean, isDark: Boolean): Int {
 internal val GlassChipDefaultSizeDp: Float = 36f
 
 /**
- * Базовая стеклянная поверхность: полупрозрачный фон, обводка, мягкая тень.
+ * Чистая тональная поверхность с тонкой границей без громоздких теней.
  */
 @Composable
 fun GlassSurface(
     modifier: Modifier = Modifier,
     shape: RoundedCornerShape = RoundedCornerShape(16.dp),
     background: Color = Color.Unspecified,
-    elevation: Float = 6f,
+    elevation: Float = 0f,
     blur: Float = 0f,
     content: @Composable () -> Unit
 ) {
-    val dark = MaterialTheme.colorScheme.isDark()
     val resolvedBg = if (background != Color.Unspecified) background
-    else MaterialTheme.colorScheme.surface.copy(alpha = GlassBackgroundAlpha)
-    val resolvedBorder = Color(glassBorderInt(dark))
-    Box(
-        modifier = modifier
-            .shadow(elevation.dp, shape)
-            .clip(shape)
-            .background(resolvedBg)
-            .border(1.dp, resolvedBorder, shape)
+    else MaterialTheme.colorScheme.surface
+    val resolvedBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = resolvedBg,
+        tonalElevation = if (elevation > 0f) 1.dp else 0.dp,
+        border = BorderStroke(0.75.dp, resolvedBorder)
     ) {
         content()
     }
 }
 
-/** Чип иконки в стеклянном стиле. */
+/** Компактный чип действия в стиле текущей темы. */
 @Composable
 fun GlassChip(
     modifier: Modifier = Modifier,
@@ -87,17 +87,18 @@ fun GlassChip(
     onClick: () -> Unit = {},
     content: @Composable () -> Unit
 ) {
-    val dark = MaterialTheme.colorScheme.isDark()
-    val bg = if (active) GlassAccent.copy(alpha = if (dark) 0.28f else 0.14f)
-    else MaterialTheme.colorScheme.surface.copy(alpha = GlassBackgroundAlpha)
-    val border = Color(glassChipOutlineInt(active, dark))
-    val shape = RoundedCornerShape(12.dp)
+    val primary = MaterialTheme.colorScheme.primary
+    val bg = if (active) MaterialTheme.colorScheme.primaryContainer
+    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    val border = if (active) primary.copy(alpha = 0.55f)
+    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    val shape = RoundedCornerShape(10.dp)
     Box(
         modifier = modifier
             .size(sizeDp.dp)
             .clip(shape)
             .background(bg)
-            .border(1.dp, border, shape)
+            .border(0.75.dp, border, shape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -105,7 +106,7 @@ fun GlassChip(
     }
 }
 
-/** Группа стеклянных иконок действий сообщения — компактный ряд, основное действие выделено акцентом. */
+/** Лёгкий плоский ряд действий под сообщением (без коробки и теней). */
 @Composable
 fun GlassActionRow(
     modifier: Modifier = Modifier,
@@ -115,52 +116,45 @@ fun GlassActionRow(
     onContinue: () -> Unit = {},
     content: @Composable RowScope.() -> Unit
 ) {
-    val dark = MaterialTheme.colorScheme.isDark()
-    val bg = MaterialTheme.colorScheme.surface.copy(alpha = GlassBackgroundAlpha)
-    val border = Color(glassBorderInt(dark))
-    val shape = RoundedCornerShape(12.dp)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val primary = MaterialTheme.colorScheme.primary
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(2.dp, shape)
-            .clip(shape)
-            .background(bg)
-            .border(1.dp, border, shape)
-            .padding(horizontal = 6.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        GlassChip(
-            active = false,
-            sizeDp = 30f,
-            onClick = onCopy
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onCopy),
+            contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = "❐",
-                fontSize = 14.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text("❐", fontSize = 14.sp, color = muted)
         }
-        GlassChip(
-            active = false,
-            sizeDp = 30f,
-            onClick = onRetry
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onRetry),
+            contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = "↻",
-                fontSize = 15.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text("↻", fontSize = 15.sp, color = muted)
         }
-        GlassChip(
-            active = active,
-            sizeDp = 30f,
-            onClick = onContinue
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                .clickable(onClick = onContinue)
+                .padding(horizontal = if (active) 8.dp else 7.dp, vertical = 5.dp),
+            contentAlignment = Alignment.Center
         ) {
             Text(
-                text = if (active) "⏭" else "▶",
-                fontSize = 14.sp,
-                color = if (active) GlassAccent else MaterialTheme.colorScheme.onSurfaceVariant
+                text = if (active) "⏭ Продолжить" else "▶",
+                fontSize = if (active) 12.sp else 13.sp,
+                color = if (active) primary else muted
             )
         }
         content()
